@@ -1,0 +1,62 @@
+name: SaaDi Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Release version, must match version.env ARDIA_VERSION
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    uses: ./.github/workflows/windows.yml
+    with:
+      version: ${{ inputs.version }}
+
+  publish:
+    needs: windows
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ inputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/windows
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-release-x64
+          path: release
+      - name: Sign the update feed
+        env:
+          SAADI_UPDATE_PRIVATE_KEY: ${{ secrets.SAADI_UPDATE_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          test -n "$SAADI_UPDATE_PRIVATE_KEY" || { echo "::error::SAADI_UPDATE_PRIVATE_KEY secret is missing"; exit 1; }
+          umask 077
+          printf '%s\n' "$SAADI_UPDATE_PRIVATE_KEY" > "$RUNNER_TEMP/saadi-update-private.pem"
+          node scripts/windows/sign-update.mjs --release-dir release --version "$VERSION" --key "$RUNNER_TEMP/saadi-update-private.pem"
+          rm -f "$RUNNER_TEMP/saadi-update-private.pem"
+          case "$VERSION" in
+            *nightly*) cp release/windows-update.feed release/windows-update-nightly.feed ;;
+            *) cp release/windows-update.feed release/windows-update-stable.feed ;;
+          esac
+          ls -l release
+      - name: Publish the release
+        run: |
+          set -euo pipefail
+          installer="release/Ardia-$VERSION-windows-x64-setup.exe"
+          test -f "$installer"
+          assets=("$installer")
+          for feed in release/windows-update-nightly.feed release/windows-update-stable.feed; do
+            if [ -f "$feed" ]; then assets+=("$feed"); fi
+          done
+          gh release create "v$VERSION" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --title "Ardia $VERSION (SaaDi)" --notes "SaaDi personal build. Updates install only when checked manually in Ardia."
