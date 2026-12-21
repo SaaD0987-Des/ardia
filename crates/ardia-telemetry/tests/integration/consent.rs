@@ -505,7 +505,7 @@ fn perf_summaries_ride_perf_journeys_with_buckets_only() {
 fn the_daily_ping_has_no_install_id_and_goes_once_a_day() {
     let _serial = SERIAL.lock();
     let dir = tempfile::tempdir().expect("dir");
-    sharing_doc(dir.path(), false);
+    sharing_doc(dir.path(), true);
     let poster = Capture::new(200);
     start(dir.path(), poster.clone());
     let client = ardia_telemetry::client().expect("client");

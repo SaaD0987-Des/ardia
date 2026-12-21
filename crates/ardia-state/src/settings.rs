@@ -467,10 +467,10 @@ settings! {
     strike_sleeping_tabs: "strikeSleepingTabs" => bool = false, any, true;
     warn_before_closing_tab_group: "warnBeforeClosingTabGroup" => bool = true, any, true;
     battery_saver_when: "batterySaverWhen" => BatterySaverWhen = BatterySaverWhen::LowBattery, any, false;
-    unload_profiles_after: "unloadProfilesAfter" => UnloadProfilesAfter = UnloadProfilesAfter::FifteenMinutes, any, false;
+    unload_profiles_after: "unloadProfilesAfter" => UnloadProfilesAfter = UnloadProfilesAfter::FiveMinutes, any, false;
     memory_saver: "memorySaver" => bool = true, any, false;
     busy_tab_warnings: "busyTabWarnings" => bool = true, any, false;
-    memory_saver_mode: "memorySaverMode" => MemorySaverMode = MemorySaverMode::Balanced, any, false;
+    memory_saver_mode: "memorySaverMode" => MemorySaverMode = MemorySaverMode::Maximum, any, false;
     sleep_unused_tabs_after: "sleepUnusedTabsAfter" => SleepUnusedTabsAfter = SleepUnusedTabsAfter::FourHours, any, false;
     load_profiles_when_opened: "loadProfilesWhenOpened" => bool = true, any, false;
     keep_active_sites: "keepActiveSites" => Vec<String> = Vec::new(), any, true;

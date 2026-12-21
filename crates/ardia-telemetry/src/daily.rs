@@ -183,6 +183,9 @@ pub fn send_daily_ping(
     channel: Option<&str>,
     now: i64,
 ) -> DailyResult {
+    if !client.is_sharing() {
+        return DailyResult::Already;
+    }
     let dir = client.data_dir();
     let info = client.info();
     let today = utc_day(now);
