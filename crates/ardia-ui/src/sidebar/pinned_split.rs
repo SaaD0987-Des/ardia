@@ -70,9 +70,7 @@ pub fn split_shown(c: &Chrome, split: &SplitId) -> bool {
     })
 }
 
-pub fn split_divider(c: &Chrome, gap: f32, backed: bool) -> AnyElement {
-    let members_len = members.len().max(1) as f32;
-    let height = (width - sidebar::PINNED_TILE_GAP * (members_len - 1.0)) / members_len;
+pub fn split_divider(c: &Chrome, gap: f32, backed: bool, height: f32) -> AnyElement {
     div()
         .debug_selector(|| "tile-split-divider".into())
         .flex_none()

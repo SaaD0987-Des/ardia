@@ -23,18 +23,12 @@ pub(super) fn tile_art(c: &Chrome, tab: &Tab, width: f32) -> TileArt {
         style.mode,
         width,
     );
-    let letters = (style.quiet
-        && c.state.settings.minimalism_pinned_icons != MinimalismPinnedIcons::Logos)
-        .then(|| crate::sidebar::tile_letters::tile_letters_of(tab));
-    let asleep = tab.page.is_asleep();
     let dimmed = row_look::row_marks(c.state, tab).icon_dimmed();
     let custom_icon = tab.custom_icon.is_some();
     let id = tab.id.clone();
     Rc::new(move |w| {
-        let glyph = match &letters {
-            Some(letters) => letter_face(&look, style.tokens, letters.clone(), w, active, asleep),
-            None => {
-                let side = look.icon_points(16.);
+        let glyph = {
+                let side = look.icon_points(22.);
                 tile_glyph(
                     &look,
                     w,
@@ -48,7 +42,6 @@ pub(super) fn tile_art(c: &Chrome, tab: &Tab, width: f32) -> TileArt {
                     render_favicon(&favicon, side, &look.p),
                     None,
                 )
-            }
         };
         tile_face(
             row_id("drag-ghost-tile", id.as_str()),

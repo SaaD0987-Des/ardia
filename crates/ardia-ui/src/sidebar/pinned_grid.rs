@@ -1027,7 +1027,7 @@ fn joined_rows(
         let mut joined = Vec::new();
         for index in run.clone() {
             if index > run.start {
-                joined.push(pinned_split::split_divider(c, gap, backed));
+                joined.push(pinned_split::split_divider(c, gap, backed, width));
             }
             joined.push(element(
                 index,
