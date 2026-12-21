@@ -384,11 +384,11 @@ impl<D: DesktopUpdateDriver> DesktopSparkle<D> {
     }
 
     pub fn automatic_checks(&self) -> bool {
-        pref_bool(AUTOMATIC_CHECKS_KEY, true)
+        pref_bool(AUTOMATIC_CHECKS_KEY, false)
     }
 
     pub fn automatic_downloads(&self) -> bool {
-        pref_bool(D::AUTOMATIC_DOWNLOADS_PREF, true)
+        pref_bool(D::AUTOMATIC_DOWNLOADS_PREF, false)
     }
 
     pub fn set_automatic(&self, on: bool) {
@@ -1060,11 +1060,11 @@ mod tests {
             sparkle.feed_url().as_deref(),
             Some("https://example.invalid/appcast.xml")
         );
-        assert!(sparkle.automatic_checks());
-        assert!(sparkle.automatic_downloads());
-        set_default_bool(AUTOMATIC_DOWNLOADS_KEY, false);
+        assert!(!sparkle.automatic_checks());
         assert!(!sparkle.automatic_downloads());
-        assert!(sparkle.automatic_checks());
+        set_default_bool(AUTOMATIC_DOWNLOADS_KEY, true);
+        assert!(sparkle.automatic_downloads());
+        assert!(!sparkle.automatic_checks());
         sparkle.set_automatic(true);
         assert!(sparkle.automatic_checks() && sparkle.automatic_downloads());
 

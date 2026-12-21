@@ -21,7 +21,7 @@ fn an_installed_windows_build_sets_up_updates_and_lights_the_button_for_a_verifi
         state.configured,
         "an installed Windows build has updates set up"
     );
-    assert!(state.automatic_checks && state.automatic_downloads);
+    assert!(!state.automatic_checks && !state.automatic_downloads);
     assert!(state.can_check);
     updater.sparkle.as_ref().unwrap().set_automatic(false);
     assert!(!updater.state().automatic_checks);

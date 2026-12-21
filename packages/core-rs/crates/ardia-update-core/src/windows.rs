@@ -1,16 +1,19 @@
 use ardia_crypto::Crypto;
 
 use crate::manifest::sha256_hex;
-use crate::{Channel, UpdateError, LINUX_UPDATE_PUBLIC_KEY, PUBLIC_KEY_BYTES, SHA256_BYTES, SIGNATURE_BYTES};
+use crate::{Channel, UpdateError, PUBLIC_KEY_BYTES, SHA256_BYTES, SIGNATURE_BYTES};
 
-pub const WINDOWS_PUBLISHED_UNDER: &str = "https://github.com/ardia-browser/ardia/releases/download/";
+pub const WINDOWS_PUBLISHED_UNDER: &str = "https://github.com/SaaD0987-Des/ardia/releases/download/";
 pub const MAX_WINDOWS_MANIFEST_BYTES: usize = 64 * 1024;
 pub const MAX_WINDOWS_INSTALLER_BYTES: u64 = 1 << 30;
 pub const MAX_WINDOWS_BUILD: u64 = (1u64 << 53) - 1;
 pub const MAX_WINDOWS_URL_BYTES: usize = 512;
 pub const MAX_WINDOWS_PREFIX_BYTES: usize = 256;
 pub const MAX_WINDOWS_VERSION_BYTES: usize = 64;
-pub const WINDOWS_UPDATE_PUBLIC_KEY: [u8; PUBLIC_KEY_BYTES] = LINUX_UPDATE_PUBLIC_KEY;
+pub const WINDOWS_UPDATE_PUBLIC_KEY: [u8; PUBLIC_KEY_BYTES] = [
+    0x0b, 0xc2, 0x5b, 0x71, 0xfe, 0x95, 0x4d, 0xba, 0xf1, 0xa5, 0xd0, 0xcb, 0x50, 0xe7, 0x46, 0x72, 0x8d, 0xc4, 0x50,
+    0x6d, 0xd7, 0xaa, 0xf7, 0xd4, 0xbb, 0x89, 0x42, 0xf5, 0xce, 0x2c, 0xf6, 0xfd,
+];
 
 pub use crate::UpdateCpu as WindowsCpu;
 

@@ -27,7 +27,7 @@ and a newline, the 64-byte signature, then the manifest bytes.`;
 
 export const MAX_MANIFEST_BYTES = 64 * 1024;
 export const DEFAULT_PUBLIC_KEY = fileURLToPath(new URL("./windows-update.pem", import.meta.url));
-export const DEFAULT_PUBLISHED_UNDER = "https://github.com/ardia-browser/ardia/releases/download/";
+export const DEFAULT_PUBLISHED_UNDER = "https://github.com/SaaD0987-Des/ardia/releases/download/";
 export const WINDOWS_ENVELOPE_MAGIC = "ardia-windows-update 1\n";
 const SIGNATURE_BYTES = 64;
 const CPUS = ["x64", "arm64"];

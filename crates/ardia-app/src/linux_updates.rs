@@ -21,7 +21,7 @@ use crate::linux_update_kind::{
 };
 use crate::net::Transport;
 use crate::updater::lifecycle::{self, DesktopBackend, UpdateInstaller};
-use crate::windows_updates::{Failure, RELEASE_FEED, fetch_capped};
+use crate::windows_updates::{Failure, fetch_capped};
 
 pub const APPCAST: &str = "appcast.xml";
 pub const RELEASE_DOWNLOADS: &str = "https://github.com/ardia-browser/ardia/releases/download/";
@@ -64,7 +64,7 @@ pub struct Feed {
 impl Feed {
     pub fn release() -> Feed {
         Feed {
-            appcast: format!("{RELEASE_FEED}{APPCAST}"),
+            appcast: format!("https://github.com/ardia-browser/ardia/releases/latest/download/{APPCAST}"),
             downloads: RELEASE_DOWNLOADS.to_owned(),
             follows_redirects: true,
             key: LINUX_UPDATE_PUBLIC_KEY,

@@ -11,7 +11,7 @@ import { DEFAULT_PUBLIC_KEY, openWindowsEnvelope, parseArguments, rawPublicKey, 
 const SCRIPT = fileURLToPath(new URL("./sign-update.mjs", import.meta.url));
 const RELEASE_WORKFLOW = fileURLToPath(new URL("../../.github/workflows/release.yml", import.meta.url));
 const LINUX_KEY = fileURLToPath(new URL("../linux/linux-update.pem", import.meta.url));
-const PUBLISHED = "https://github.com/ardia-browser/ardia/releases/download/";
+const PUBLISHED = "https://github.com/SaaD0987-Des/ardia/releases/download/";
 
 function scratch(t) {
   const dir = mkdtempSync(join(tmpdir(), "win-sign-update-test-"));
@@ -49,10 +49,10 @@ function verifies(publicPath, manifestPath, signaturePath) {
   return verify(null, readFileSync(manifestPath), key, readFileSync(signaturePath));
 }
 
-test("the shipped Windows public key is an Ed25519 SPKI PEM matching the release key", () => {
+test("the shipped Windows public key is an Ed25519 SPKI PEM for this fork", () => {
   const pem = readFileSync(DEFAULT_PUBLIC_KEY, "utf8");
   const linuxPem = readFileSync(LINUX_KEY, "utf8");
-  assert.equal(pem, linuxPem);
+  assert.notEqual(pem, linuxPem);
   assert.equal(rawPublicKey(pem).length, 32);
 });
 
