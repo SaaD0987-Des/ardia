@@ -249,8 +249,9 @@ impl AppCoordinator {
                 ],
                 None,
             );
-            let Ok(reply) = reply.filter(|reply| reply.ok()) else {
-                return;
+            let reply = match reply {
+                Ok(reply) if reply.ok() => reply,
+                _ => return,
             };
             let html = String::from_utf8_lossy(&reply.body[..reply.body.len().min(512 * 1024)]);
             let Some(icon) = pinned_logo_from_html(&url, &html) else {
