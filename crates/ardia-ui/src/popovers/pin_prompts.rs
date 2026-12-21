@@ -324,8 +324,22 @@ fn host_label(url: &str) -> String {
     }
 }
 
-/// Builds the action that creates the pinned app UNLOADED: the snapshot path
-/// leaves the page idle, so it only loads when SaaDi clicks the tile.
+pub fn site_icon_url(url: &str) -> Option<(String, String)> {
+    let (scheme, rest) = url.split_once("://")?;
+    if scheme != "https" && scheme != "http" {
+        return None;
+    }
+    let authority = rest.split(['/', '?', '#']).next()?.trim();
+    if authority.is_empty() {
+        return None;
+    }
+    let host = ardia_state::omnibox::url::host_of(url);
+    if host.is_empty() {
+        return None;
+    }
+    Some((host, format!("{scheme}://{authority}/favicon.ico")))
+}
+
 pub fn pinned_app_action(
     window: WindowId,
     profile: ardia_state::ProfileId,
@@ -337,18 +351,24 @@ pub fn pinned_app_action(
     } else {
         name.trim().to_owned()
     };
+    let site_icon = site_icon_url(&url);
     let snapshot = ardia_state::tabs::TabSnapshot {
         url: url.clone(),
         opening_link: Default::default(),
         title: name.clone(),
-        favicon: None,
+        favicon: site_icon.as_ref().map(|(_, icon)| icon.clone()),
         pin: Some(TabPin::Tile { folder: None }),
         muted: false,
         zoom: 1.0,
         custom_title: Some(name),
         custom_icon: None,
         pinned_url: Some(url),
-        pinned_favicon: None,
+        pinned_favicon: site_icon.map(|(host, icon)| {
+            Arc::new(ardia_state::tabs::PinnedFavicon {
+                host,
+                icon: Some(icon),
+            })
+        }),
         engine: None,
         tile_letters: None,
         reopen_at_pinned_url: None,

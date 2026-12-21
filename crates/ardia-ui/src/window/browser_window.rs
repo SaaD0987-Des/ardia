@@ -1713,11 +1713,12 @@ impl BrowserWindowView {
                 crate::sidebar::show_tiles(self.window_id.as_str(), &profile);
                 let action = crate::popovers::pin_prompts::pinned_app_action(
                     self.window_id.clone(),
-                    profile,
+                    profile.clone(),
                     name,
-                    url,
+                    url.clone(),
                 );
                 self.dispatch(action, window, cx);
+                self.host.fetch_pinned_logo(&profile, &url);
             }
             Msg::RenameTileFolder(folder) => {
                 let state = Arc::clone(&self.state);
@@ -1905,6 +1906,55 @@ impl BrowserWindowView {
                 window: self.window_id.clone(),
                 tabs: Vec::new(),
             });
+        }
+        if let Some(tile) = self
+            .state
+            .tab(tab.as_str())
+            .filter(|t| t.pin.as_ref().is_some_and(|pin| pin.is_tile()))
+            .cloned()
+        {
+            let target = tile
+                .pinned_url
+                .clone()
+                .filter(|url| !url.trim().is_empty())
+                .unwrap_or_else(|| tile.url.clone());
+            let same = |url: &str| url.trim_end_matches('/') == target.trim_end_matches('/');
+            let existing = self
+                .state
+                .view_tabs(self.window_id.as_str(), None)
+                .into_iter()
+                .find(|t| {
+                    t.pin.is_none()
+                        && t.profile_id == tile.profile_id
+                        && t.container_id == tile.container_id
+                        && same(&t.url)
+                })
+                .map(|t| t.id.clone());
+            match existing {
+                Some(id) if browser.active_tab() != Some(&id) => {
+                    self.dispatch(Action::ActivateTab { tab: id }, window, cx);
+                }
+                Some(_) => {
+                    self.on_store(Topics::ALL, window, cx);
+                    self.return_focus_to_page(window, cx);
+                }
+                None => {
+                    self.dispatch(
+                        Action::NewTab {
+                            window: self.window_id.clone(),
+                            tab: NewTab {
+                                url: Some(target),
+                                profile: Some(tile.profile_id.clone()),
+                                container: tile.container_id.clone(),
+                                ..NewTab::default()
+                            },
+                        },
+                        window,
+                        cx,
+                    );
+                }
+            }
+            return;
         }
         if browser.active_tab() != Some(&tab) {
             self.dispatch(Action::ActivateTab { tab }, window, cx);

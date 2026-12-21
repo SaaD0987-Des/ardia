@@ -961,6 +961,10 @@ impl UiHost for AppCoordinator {
         AppCoordinator::page_favicon(self, profile, url)
     }
 
+    fn fetch_pinned_logo(&self, profile: &ProfileId, url: &str) {
+        AppCoordinator::fetch_pinned_logo(self, profile, url);
+    }
+
     fn page_favicon_inker(
         &self,
         profile: &ProfileId,

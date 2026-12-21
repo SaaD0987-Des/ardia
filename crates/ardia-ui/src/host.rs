@@ -813,6 +813,10 @@ pub trait UiHost: Send + Sync + 'static {
         None
     }
 
+    fn fetch_pinned_logo(&self, profile: &ProfileId, url: &str) {
+        let _ = (profile, url);
+    }
+
     fn page_favicon_inker(
         &self,
         profile: &ProfileId,

@@ -10,6 +10,87 @@ use gpui::RenderImage;
 use crate::coordinator::AppCoordinator;
 use crate::favicons::{self, DiskJob, DiskResult, IconEntry, IconRequest};
 
+fn pinned_logo_from_html(page: &str, html: &str) -> Option<String> {
+    let lower = html.to_ascii_lowercase();
+    let mut best: Option<(u8, String)> = None;
+    let mut at = 0;
+    while let Some(found) = lower[at..].find("<link") {
+        let start = at + found;
+        let Some(end) = lower[start..].find('>') else {
+            break;
+        };
+        let tag = &html[start..start + end];
+        let tag_lower = &lower[start..start + end];
+        at = start + end + 1;
+        let Some(rel) = attr_value(tag, tag_lower, "rel") else {
+            continue;
+        };
+        let rel = rel.to_ascii_lowercase();
+        let rank = if rel.contains("apple-touch-icon") {
+            3
+        } else if rel.split_whitespace().any(|part| part == "icon") {
+            2
+        } else if rel.contains("shortcut") {
+            1
+        } else {
+            continue;
+        };
+        let Some(href) = attr_value(tag, tag_lower, "href") else {
+            continue;
+        };
+        let href = href.trim().replace("&amp;", "&");
+        if href.is_empty() || href.starts_with("data:") {
+            continue;
+        }
+        if best.as_ref().is_none_or(|(known, _)| rank > *known) {
+            best = Some((rank, href));
+        }
+    }
+    let href = best?.1;
+    resolve_icon_url(page, &href)
+}
+
+fn attr_value<'a>(tag: &'a str, tag_lower: &str, name: &str) -> Option<&'a str> {
+    let mut at = 0;
+    while let Some(found) = tag_lower[at..].find(name) {
+        let start = at + found;
+        let before_ok = start == 0
+            || !tag_lower.as_bytes()[start - 1].is_ascii_alphanumeric()
+                && tag_lower.as_bytes()[start - 1] != b'-';
+        let rest = &tag[start + name.len()..];
+        let rest = rest.trim_start();
+        if before_ok && let Some(rest) = rest.strip_prefix('=') {
+            let rest = rest.trim_start();
+            if let Some(quoted) = rest.strip_prefix('"') {
+                return quoted.split('"').next();
+            }
+            if let Some(quoted) = rest.strip_prefix('\'') {
+                return quoted.split('\'').next();
+            }
+            return rest.split([' ', '>']).next();
+        }
+        at = start + name.len();
+    }
+    None
+}
+
+fn resolve_icon_url(page: &str, href: &str) -> Option<String> {
+    if href.starts_with("https://") || href.starts_with("http://") {
+        return Some(href.to_owned());
+    }
+    let (scheme, rest) = page.split_once("://")?;
+    let authority = rest.split(['/', '?', '#']).next()?;
+    if let Some(path) = href.strip_prefix("//") {
+        return Some(format!("{scheme}://{path}"));
+    }
+    if href.starts_with('/') {
+        return Some(format!("{scheme}://{authority}{href}"));
+    }
+    let base = page.split(['?', '#']).next().unwrap_or(page);
+    let dir = base.rsplit_once('/').map(|(dir, _)| dir)?;
+    Some(format!("{dir}/{href}"))
+}
+
 impl AppCoordinator {
     pub fn favicon_image(&self, profile: &ProfileId, url: &str) -> Option<Arc<RenderImage>> {
         if !favicons::is_remote(url) {
@@ -145,6 +226,65 @@ impl AppCoordinator {
                 self.page_icon_theme(&tab.profile_id, page)
             }
         }
+    }
+
+    pub fn fetch_pinned_logo(&self, profile: &ProfileId, url: &str) {
+        if profile.is_incognito() || !favicons::is_remote(url) {
+            return;
+        }
+        let me = self.weak();
+        let profile = profile.clone();
+        let url = url.to_owned();
+        std::thread::spawn(move || {
+            use crate::net::Transport as _;
+            let reply = crate::net::SharedTransport.send(
+                "GET",
+                &url,
+                &[
+                    (
+                        "user-agent",
+                        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36".to_owned(),
+                    ),
+                    ("accept", "text/html".to_owned()),
+                ],
+                None,
+            );
+            let Ok(reply) = reply.filter(|reply| reply.ok()) else {
+                return;
+            };
+            let html = String::from_utf8_lossy(&reply.body[..reply.body.len().min(512 * 1024)]);
+            let Some(icon) = pinned_logo_from_html(&url, &html) else {
+                return;
+            };
+            if let Some(me) = me.upgrade() {
+                me.post(move |app| app.apply_pinned_logo(&profile, &url, &icon));
+            }
+        });
+    }
+
+    fn apply_pinned_logo(&self, profile: &ProfileId, url: &str, icon: &str) {
+        let tabs: Vec<TabId> = self
+            .store
+            .snapshot()
+            .tabs
+            .values()
+            .filter(|tab| {
+                &tab.profile_id == profile
+                    && tab.pin.as_ref().is_some_and(|pin| pin.is_tile())
+                    && tab.pinned_url.as_deref() == Some(url)
+            })
+            .map(|tab| tab.id.clone())
+            .collect();
+        for tab in tabs {
+            self.dispatch_quietly(ardia_state::Action::UpdatePage {
+                tab,
+                update: ardia_state::actions::PageUpdate {
+                    favicon: Some(Some(icon.to_owned())),
+                    ..ardia_state::actions::PageUpdate::default()
+                },
+            });
+        }
+        self.request_icon(profile, icon);
     }
 
     pub(crate) fn request_icon(&self, profile: &ProfileId, url: &str) -> IconRequest {
@@ -306,6 +446,24 @@ mod tests {
     use crate::favicons::tests::{data_url, png};
     use ardia_state::actions::{Action, NewTab};
     use ardia_ui::host::UiHost;
+
+    #[test]
+    fn pinned_logo_prefers_apple_touch_icon_and_resolves_relative() {
+        let html = r#"<link rel="icon" href="/favicon.ico"><link rel="apple-touch-icon" href="/touch.png">"#;
+        assert_eq!(
+            pinned_logo_from_html("https://www.behance.net/", html).as_deref(),
+            Some("https://www.behance.net/touch.png")
+        );
+        assert_eq!(
+            pinned_logo_from_html(
+                "https://example.com/app/page",
+                r#"<link href='icons/logo.svg' rel='shortcut icon'>"#
+            )
+            .as_deref(),
+            Some("https://example.com/app/icons/logo.svg")
+        );
+        assert_eq!(pinned_logo_from_html("https://example.com/", "<p>none</p>"), None);
+    }
 
     fn coordinator_with_tab(url: &str) -> (Arc<AppCoordinator>, TabId) {
         let store = Arc::new(ardia_state::BrowserStore::in_memory(
