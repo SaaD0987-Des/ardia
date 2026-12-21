@@ -132,9 +132,9 @@ pub fn grid_height(count: usize, inner_width: f32, balanced: bool) -> f32 {
     if count == 0 {
         return 0.0;
     }
-    let (columns, _) = pinned_grid::pin_grid(count, inner_width, balanced);
+    let (columns, width) = pinned_grid::pin_grid(count, inner_width, balanced);
     let rows = count.div_ceil(columns.max(1)) as f32;
-    rows * sidebar::pinned_tile_height() + (rows - 1.0) * sidebar::PINNED_TILE_GAP
+    rows * width + (rows - 1.0) * sidebar::PINNED_TILE_GAP
 }
 
 pub fn tiles_fit_dock(
@@ -1209,6 +1209,36 @@ fn tiles_arrow(c: &Chrome, key: &str, shown: bool) -> AnyElement {
     .into_any_element()
 }
 
+pub fn show_tiles(window_id: &str, profile: &ProfileId) {
+    let key = format!("{window_id}:{profile}");
+    TILES_SHOWN.with(|t| {
+        t.borrow_mut().insert(key, true);
+    });
+}
+
+fn tiles_add(c: &Chrome, profile: &ProfileId) -> AnyElement {
+    let label = "Add pinned app";
+    let size = QuietLinkSize::scaled(c.look.text_size.clear_divider_height(), |points| {
+        c.points(points)
+    });
+    let emit = c.emit.clone();
+    let profile = profile.clone();
+    PushButton::quiet_link("top-apps-add", label, size, c.p, move |_, window, cx| {
+        emit.send(Msg::AddPinnedApp(profile.clone()), window, cx);
+    })
+    .debug_selector(|| "top-apps-add".into())
+    .tooltip(tooltip(label.into(), c.p))
+    .flex_none()
+    .child(clear_divider::hover_glyph(
+        c,
+        Icon::Plus,
+        icon_size::XXS,
+        (clear_divider::FOLD_GLYPH_FRAME, clear_divider::FOLD_GLYPH_FRAME),
+        "top-apps-add",
+    ))
+    .into_any_element()
+}
+
 fn page(
     c: &Chrome,
     profile: &ProfileId,
@@ -1251,7 +1281,6 @@ fn page(
         snapshot.docked = docked;
         snapshot.player_height = player_height.to_bits();
     }
-    let tiles_exist = pinned_shown() && !sections.tiles.is_empty();
     let tiles_visible = tiles_shown_session(&key);
     let has_tiles = tiles_visible
         && pinned_shown()
@@ -1301,12 +1330,13 @@ fn page(
         .flex()
         .flex_col()
         .child(div().flex_none().h(px(top_gap.max(0.0))))
-        .when(tiles_exist, |this| {
+        .when(pinned_shown(), |this| {
             this.child(
                 div()
                     .flex_none()
                     .flex()
-                    .child(tiles_arrow(c, &key, tiles_visible)),
+                    .child(tiles_arrow(c, &key, tiles_visible))
+                    .child(tiles_add(c, profile)),
             )
         })
         .when(fixed, |this| {

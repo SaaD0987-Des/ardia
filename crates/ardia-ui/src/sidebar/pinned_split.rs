@@ -71,7 +71,8 @@ pub fn split_shown(c: &Chrome, split: &SplitId) -> bool {
 }
 
 pub fn split_divider(c: &Chrome, gap: f32, backed: bool) -> AnyElement {
-    let height = sidebar::pinned_tile_height();
+    let members_len = members.len().max(1) as f32;
+    let height = (width - sidebar::PINNED_TILE_GAP * (members_len - 1.0)) / members_len;
     div()
         .debug_selector(|| "tile-split-divider".into())
         .flex_none()
@@ -107,7 +108,8 @@ pub fn split_frame(
     let quiet = row_look::quiet(c);
     let glass = c.look.glass && !quiet;
     let radius = ardia_theme::tokens::radius::pinned();
-    let height = sidebar::pinned_tile_height();
+    let members_len = members.len().max(1) as f32;
+    let height = (width - sidebar::PINNED_TILE_GAP * (members_len - 1.0)) / members_len;
     let setting = c.state.settings.shown_selected_top_app();
     let bare = split_bare(c, members);
     let backed = card_backed(quiet, open, bare);

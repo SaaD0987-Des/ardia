@@ -248,3 +248,120 @@ pub fn rename_group(
         cx,
     );
 }
+
+pub fn add_pinned_app(
+    host: &Arc<dyn UiHost>,
+    emit: &Emit,
+    window_id: &WindowId,
+    profile: ardia_state::ProfileId,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    ask(
+        host,
+        emit,
+        window_id,
+        TextPrompt {
+            title: "Add Pinned App".into(),
+            message: "App name".into(),
+            value: String::new(),
+            placeholder: "Behance".into(),
+            confirm: "Next".into(),
+        },
+        move |name| {
+            Some(Msg::AddPinnedAppLink {
+                profile,
+                name: name.trim().to_owned(),
+            })
+        },
+        window,
+        cx,
+    );
+}
+
+pub fn add_pinned_app_link(
+    host: &Arc<dyn UiHost>,
+    emit: &Emit,
+    window_id: &WindowId,
+    profile: ardia_state::ProfileId,
+    name: String,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    ask(
+        host,
+        emit,
+        window_id,
+        TextPrompt {
+            title: "Add Pinned App".into(),
+            message: "App link".into(),
+            value: String::new(),
+            placeholder: "behance.net".into(),
+            confirm: "Add".into(),
+        },
+        move |typed| {
+            pinned_url_from(&typed).map(|url| Msg::AddPinnedAppCreate { profile, name, url })
+        },
+        window,
+        cx,
+    );
+}
+
+fn host_label(url: &str) -> String {
+    let host = url
+        .split("://")
+        .nth(1)
+        .unwrap_or(url)
+        .split(['/', '?', '#'])
+        .next()
+        .unwrap_or(url)
+        .trim_start_matches("www.");
+    let label = host.split('.').next().unwrap_or(host);
+    let mut chars = label.chars();
+    match chars.next() {
+        Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
+        None => "App".into(),
+    }
+}
+
+/// Builds the action that creates the pinned app UNLOADED: the snapshot path
+/// leaves the page idle, so it only loads when SaaDi clicks the tile.
+pub fn pinned_app_action(
+    window: WindowId,
+    profile: ardia_state::ProfileId,
+    name: String,
+    url: String,
+) -> Action {
+    let name = if name.trim().is_empty() {
+        host_label(&url)
+    } else {
+        name.trim().to_owned()
+    };
+    let snapshot = ardia_state::tabs::TabSnapshot {
+        url: url.clone(),
+        opening_link: Default::default(),
+        title: name.clone(),
+        favicon: None,
+        pin: Some(TabPin::Tile { folder: None }),
+        muted: false,
+        zoom: 1.0,
+        custom_title: Some(name),
+        custom_icon: None,
+        pinned_url: Some(url),
+        pinned_favicon: None,
+        engine: None,
+        tile_letters: None,
+        reopen_at_pinned_url: None,
+        profile_id: profile.clone(),
+        container_id: None,
+        last_active_at: None,
+        extra: Default::default(),
+    };
+    Action::NewTab {
+        window,
+        tab: ardia_state::NewTab {
+            background: true,
+            ..ardia_state::NewTab::restoring(snapshot)
+        },
+    }
+}

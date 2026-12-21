@@ -86,6 +86,16 @@ pub enum Msg {
     Pip(TabId),
     ExitPip(TabId),
     EditPinnedUrl(TabId),
+    AddPinnedApp(ProfileId),
+    AddPinnedAppLink {
+        profile: ProfileId,
+        name: String,
+    },
+    AddPinnedAppCreate {
+        profile: ProfileId,
+        name: String,
+        url: String,
+    },
     NewTileFolder(TabId),
     RenameTileFolder(String),
     Cast(CastCommand),

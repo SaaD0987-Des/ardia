@@ -25,7 +25,7 @@ use gpui::{
     AnyElement, FontWeight, Hsla, IntoElement, MouseButton, ParentElement, Styled, div, prelude::*,
 };
 
-use ardia_state::settings::{MinimalismPinnedIcons, SelectedTopApp};
+use ardia_state::settings::SelectedTopApp;
 use ardia_state::unread::tab_unread;
 
 use crate::look::Look;
@@ -110,16 +110,13 @@ pub const BALANCED_MAX_COLUMNS: usize = 4;
 pub const QUIET_LETTER_SCALE: f32 = 12.0 / 34.0;
 pub const ASLEEP_LETTER: f32 = 0.45;
 
-pub fn pin_grid(count: usize, inner_width: f32, balanced: bool) -> (usize, f32) {
+pub const PINNED_COLUMNS: usize = 3;
+
+pub fn pin_grid(_count: usize, inner_width: f32, _balanced: bool) -> (usize, f32) {
+    // SaaDi's fork: always 3 square tiles per row, even with one app, so a
+    // single pinned app never stretches across the whole rail.
     let gap = sidebar::PINNED_TILE_GAP;
-    let fit = (((inner_width + gap) / (MIN_TILE + gap)).floor() as usize).max(1);
-    let count = count.max(1);
-    let columns = if balanced {
-        let rows = count.div_ceil(BALANCED_MAX_COLUMNS.min(fit));
-        count.div_ceil(rows)
-    } else {
-        count.min(fit)
-    };
+    let columns = PINNED_COLUMNS;
     let width = ((inner_width - gap * (columns as f32 - 1.0)) / columns as f32 * 2.0).floor() / 2.0;
     (columns, width.max(0.0))
 }
@@ -192,26 +189,27 @@ impl GridFit {
 pub fn fitted_grid(count: usize, inner_width: f32, balanced: bool, scale: DeviceScale) -> GridFit {
     let (columns, width) = pin_grid(count, inner_width, balanced);
     let gap = sidebar::PINNED_TILE_GAP;
-    let height = sidebar::pinned_tile_height();
     if !scale.usable() {
         return GridFit {
             leading: 0.0,
             columns,
             width,
             gap,
-            height,
+            height: width,
         };
     }
     let gap_pixels = scale.drawn_pixels(gap);
     let room = scale.drawn_pixels(inner_width) - gap_pixels * (columns - 1) as f32;
     let fitting = (room / columns as f32).floor().max(0.0);
     let leading = ((room - fitting * columns as f32) / 2.0).floor().max(0.0);
+    let width = scale.points_of(fitting);
     GridFit {
         leading: scale.points_of(leading),
         columns,
-        width: scale.points_of(fitting),
+        width,
         gap: scale.points_of(gap_pixels),
-        height: scale.points_of(scale.drawn_pixels(height)),
+        // Square tiles: height always equals width.
+        height: width,
     }
 }
 
@@ -283,7 +281,7 @@ pub fn glow_hue(theme: IconTheme) -> Option<crate::primitives::glass_glow::GlowH
 }
 
 fn glass_hue(theme: IconTheme, width: f32, radius: f32, dark: bool) -> AnyElement {
-    sized_glass_hue(theme, width, sidebar::pinned_tile_height(), radius, dark)
+    sized_glass_hue(theme, width, width, radius, dark)
 }
 
 pub(crate) fn sized_glass_hue(
@@ -508,7 +506,7 @@ pub(crate) fn tile_glyph(
                     crate::primitives::cap_letter::RETINA_PIXELS_PER_POINT,
                 )))
                 .mt(px(crate::primitives::pixel_snap::centred_nudge(
-                    sidebar::pinned_tile_height(),
+                    width,
                     side,
                     crate::primitives::cap_letter::RETINA_PIXELS_PER_POINT,
                 )))
@@ -576,7 +574,7 @@ pub(crate) fn selected_backdrop(
         favicon,
         crate::host::PinnedBackdrop {
             width,
-            height: sidebar::pinned_tile_height(),
+            height: width,
             radius: ardia_theme::tokens::radius::pinned(),
             stroke: selection.ring.map_or(0.0, |(_, stroke)| stroke),
             dark: look.dark,
@@ -662,12 +660,9 @@ fn tile(
     seat: Option<SplitSeat>,
 ) -> AnyElement {
     let style = TileStyle::of(c);
-    let tokens = style.tokens;
     let quiet = style.quiet;
     let active = c.is_active(&tab.id);
     let joined = seat.is_some();
-    let frame_lit = seat.is_some_and(|seat| seat.open);
-    let lit_face = active || frame_lit;
     let selected = pinned_split::draws_selected(c.is_selected(&tab.id), active, joined);
     let bare = row_look::closed_top_app(c.state, tab);
     let theme = icon_theme(c, tab);
@@ -691,18 +686,10 @@ fn tile(
         width,
     );
     let marks = row_look::row_marks(c.state, tab);
-    let glyph = if quiet && c.state.settings.minimalism_pinned_icons != MinimalismPinnedIcons::Logos
-    {
-        letter_face(
-            c.look,
-            tokens,
-            crate::sidebar::tile_letters::tile_letters_of(tab),
-            width,
-            lit_face,
-            tab.page.is_asleep(),
-        )
-    } else {
-        let side = c.look.icon_points(16.);
+    // SaaDi's fork: logo only, no title/letters. The favicon renderer falls
+    // back to the first letter when a site has no logo.
+    let glyph = {
+        let side = c.look.icon_points(22.);
         let glyph = |white: bool, primary: bool| {
             tile_glyph(
                 c.look,
@@ -920,7 +907,7 @@ fn tile(
         .child(crate::media::tab_badges::with_capture_frame(
             c,
             tab,
-            c.look.icon_points(16.),
+            c.look.icon_points(22.),
             div()
                 .relative()
                 .child(glyph)
@@ -1073,7 +1060,7 @@ fn gap_tile(width: f32) -> AnyElement {
     div()
         .flex_none()
         .w(px(width))
-        .h(px(sidebar::pinned_tile_height()))
+        .h(px(width))
         .into_any_element()
 }
 
@@ -1453,7 +1440,7 @@ pub fn pinned_grid(
         let element = div()
             .flex_none()
             .w(px(width))
-            .h(px(sidebar::pinned_tile_height()))
+            .h(px(width))
             .when(ring.is_none() && (dx != 0.0 || dy != 0.0), |d| {
                 d.relative().left(px(dx)).top(px(dy))
             })
@@ -1618,12 +1605,21 @@ mod tests {
     }
 
     #[test]
-    fn balanced_grids_spread_tiles_over_even_rows() {
+    fn grids_always_use_three_square_columns() {
+        assert_eq!(pin_grid(1, 178., false), (3, 55.0));
         assert_eq!(pin_grid(5, 178., false).0, 3);
-        assert_eq!(pin_grid(5, 400., false).0, 5);
-        assert_eq!(pin_grid(5, 400., true).0, 3);
-        assert_eq!(pin_grid(8, 400., true).0, 4);
-        assert_eq!(pin_grid(3, 178., false).1, 55.0);
+        assert_eq!(pin_grid(5, 400., false).0, 3);
+        assert_eq!(pin_grid(8, 400., true).0, 3);
+        let fit = fitted_grid(
+            1,
+            178.0,
+            false,
+            DeviceScale {
+                interface: 1.0,
+                backing: 2.0,
+            },
+        );
+        assert_eq!(fit.height, fit.width);
     }
 
     fn gpui_pixels(points: f32, scale: DeviceScale) -> f32 {

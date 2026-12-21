@@ -1688,6 +1688,37 @@ impl BrowserWindowView {
                     cx,
                 );
             }
+            Msg::AddPinnedApp(profile) => {
+                crate::popovers::pin_prompts::add_pinned_app(
+                    &self.host,
+                    &self.emit,
+                    &self.window_id,
+                    profile,
+                    window,
+                    cx,
+                );
+            }
+            Msg::AddPinnedAppLink { profile, name } => {
+                crate::popovers::pin_prompts::add_pinned_app_link(
+                    &self.host,
+                    &self.emit,
+                    &self.window_id,
+                    profile,
+                    name,
+                    window,
+                    cx,
+                );
+            }
+            Msg::AddPinnedAppCreate { profile, name, url } => {
+                crate::sidebar::show_tiles(self.window_id.as_str(), &profile);
+                let action = crate::popovers::pin_prompts::pinned_app_action(
+                    self.window_id.clone(),
+                    profile,
+                    name,
+                    url,
+                );
+                self.dispatch(action, window, cx);
+            }
             Msg::RenameTileFolder(folder) => {
                 let state = Arc::clone(&self.state);
                 crate::popovers::pin_prompts::rename_folder(

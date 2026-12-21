@@ -61,7 +61,7 @@ fn tile_frame(
         .relative()
         .flex_none()
         .w(px(width))
-        .h(px(sidebar::pinned_tile_height()))
+        .h(px(width))
         .map(|this| seat_rounded(this, seat, ardia_theme::tokens::radius::pinned()))
         .continuous_corners()
 }

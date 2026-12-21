@@ -480,12 +480,9 @@ fn panel_body(
 }
 
 pub fn panel_top(index: usize, count: usize, inner: f32, balanced: bool, grid_top: f32) -> f32 {
-    let (columns, _) = crate::sidebar::pinned_grid::pin_grid(count, inner, balanced);
+    let (columns, width) = crate::sidebar::pinned_grid::pin_grid(count, inner, balanced);
     let row = index / columns.max(1);
-    grid_top
-        + (row + 1) as f32 * sidebar::pinned_tile_height()
-        + row as f32 * sidebar::PINNED_TILE_GAP
-        + PANEL_GAP
+    grid_top + (row + 1) as f32 * width + row as f32 * sidebar::PINNED_TILE_GAP + PANEL_GAP
 }
 
 #[derive(IntoElement)]
@@ -743,17 +740,18 @@ mod tests {
     fn the_panel_opens_under_its_tile_row() {
         let first_row = panel_top(0, 5, 172.0, false, 100.0);
         let second_row = panel_top(4, 5, 172.0, false, 100.0);
-        assert_eq!(first_row, 100.0 + sidebar::pinned_tile_height() + PANEL_GAP);
+        assert_eq!(first_row, 100.0 + 53.0 + PANEL_GAP);
         assert!(second_row > first_row);
     }
 
     #[test]
     fn a_balanced_grid_opens_the_panel_under_the_row_its_folder_sits_in() {
-        let pitch = sidebar::pinned_tile_height() + sidebar::PINNED_TILE_GAP;
+        // Three square columns: index 3 sits in the second row either way.
+        let width = 129.0;
         let spread = panel_top(3, 5, 400.0, false, 100.0);
         let balanced = panel_top(3, 5, 400.0, true, 100.0);
-        assert_eq!(spread, 100.0 + sidebar::pinned_tile_height() + PANEL_GAP);
-        assert_eq!(balanced, spread + pitch);
-        assert_eq!(panel_top(2, 5, 400.0, true, 100.0), spread);
+        assert_eq!(spread, 100.0 + 2.0 * width + sidebar::PINNED_TILE_GAP + PANEL_GAP);
+        assert_eq!(balanced, spread);
+        assert_eq!(panel_top(2, 5, 400.0, true, 100.0), 100.0 + width + PANEL_GAP);
     }
 }
