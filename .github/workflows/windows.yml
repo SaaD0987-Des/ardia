@@ -283,7 +283,7 @@ jobs:
     name: Windows GPUI (x64 build)
     needs: [gate, identity]
     if: ${{ !cancelled() && needs.identity.result == 'success' && (needs.gate.result == 'skipped' || (needs.gate.result == 'success' && needs.gate.outputs.run == 'true')) }}
-    runs-on: ${{ needs.identity.outputs.package_build == 'true' && 'blacksmith-8vcpu-windows-2025' || 'ubuntu-24.04' }}
+    runs-on: ${{ needs.identity.outputs.package_build == 'true' && 'windows-latest' || 'ubuntu-24.04' }}
     timeout-minutes: 45
     permissions:
       contents: read
@@ -1218,7 +1218,7 @@ jobs:
     name: Windows GPUI (arm64 build)
     needs: [gate, identity]
     if: ${{ !cancelled() && needs.identity.result == 'success' && (needs.gate.result == 'skipped' || (needs.gate.result == 'success' && needs.gate.outputs.run == 'true')) }}
-    runs-on: ${{ needs.identity.outputs.arm64_build == 'true' && 'blacksmith-8vcpu-windows-2025' || 'ubuntu-24.04' }}
+    runs-on: ${{ needs.identity.outputs.arm64_build == 'true' && 'windows-latest' || 'ubuntu-24.04' }}
     timeout-minutes: 45
     permissions:
       contents: read
