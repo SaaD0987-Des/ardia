@@ -231,7 +231,7 @@ pub fn watch_panel(coordinator: Weak<AppCoordinator>, window: WindowId, view: is
         "watch window={window} view={view:#x} class={} root={:#x} thread={}",
         class_name(view as HWND),
         root_of(view),
-        unsafe { GetWindowThreadProcessId(view as HWND, &mut 0u32) }
+        { let mut pid = 0u32; unsafe { GetWindowThreadProcessId(view as HWND, &mut pid) } }
     ));
     let previous = panel_views()
         .lock()
@@ -335,13 +335,14 @@ fn focus_panel_view(view: isize, why: &str) {
     }
     let root = root_of(view as isize) as HWND;
     let child = render_child(view);
-    let target_thread = unsafe { GetWindowThreadProcessId(child, &mut 0u32) };
+    let mut pid = 0u32;
+    let target_thread = unsafe { GetWindowThreadProcessId(child, &mut pid) };
     let current = unsafe { GetCurrentThreadId() };
     let before_focus = unsafe { GetFocus() };
     let before_foreground = unsafe { GetForegroundWindow() };
     let attached = target_thread != 0
         && target_thread != current
-        && unsafe { AttachThreadInput(current, target_thread, 1) } != 0;
+        && (unsafe { AttachThreadInput(current, target_thread, 1) } != 0);
     let foreground = unsafe { SetForegroundWindow(root) };
     let previous = unsafe { SetFocus(child) };
     let after_focus = unsafe { GetFocus() };
@@ -389,7 +390,7 @@ fn start_panel_hook() {
 
 fn point_in(window: HWND, point: POINT) -> bool {
     let mut rect = RECT::default();
-    unsafe { GetWindowRect(window, &mut rect) != 0 }
+    (unsafe { GetWindowRect(window, &mut rect) } != 0)
         && point.x >= rect.left
         && point.x < rect.right
         && point.y >= rect.top
