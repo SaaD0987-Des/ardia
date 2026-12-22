@@ -19,8 +19,8 @@ use ardia_theme::profile_theme::ThemeFamily;
 use ardia_theme::winter_icon::WinterMarkLayer;
 use ardia_theme::{ProfileColor, RgbaColor};
 use gpui::{
-    AnyElement, Image, ImageFormat, IntoElement, ParentElement, RenderOnce, Styled, div, img,
-    prelude::*,
+    AnyElement, FontWeight, Image, ImageFormat, IntoElement, ParentElement, RenderOnce,
+    SharedString, Styled, div, img, prelude::*,
 };
 
 use crate::primitives::icons::{Icon, icon};
@@ -413,6 +413,113 @@ fn incognito_heading(c: &Chrome, bar: Rect) -> AnyElement {
         .into_any_element()
 }
 
+fn greeting_for_hour(hour: u32) -> &'static str {
+    match hour {
+        5..=11 => "Good morning,",
+        12..=16 => "Good afternoon,",
+        17..=20 => "Good evening,",
+        _ => "Good night,",
+    }
+}
+
+fn date_line(weekday_from_sunday: usize, day: u32, month: usize, year: i32) -> String {
+    const DAYS: [&str; 7] = [
+        "Sunday",
+        "Monday",
+        "Tuesday",
+        "Wednesday",
+        "Thursday",
+        "Friday",
+        "Saturday",
+    ];
+    const MONTHS: [&str; 12] = [
+        "January",
+        "February",
+        "March",
+        "April",
+        "May",
+        "June",
+        "July",
+        "August",
+        "September",
+        "October",
+        "November",
+        "December",
+    ];
+    format!(
+        "{}, {} {} {}",
+        DAYS[weekday_from_sunday % 7],
+        day,
+        MONTHS[(month - 1) % 12],
+        year
+    )
+}
+
+fn greeting_block(c: &Chrome, bar: Rect) -> AnyElement {
+    use chrono::{Datelike, Timelike};
+    let now = chrono::Local::now();
+    let greeting = greeting_for_hour(now.hour());
+    let date = date_line(
+        now.weekday().num_days_from_sunday() as usize,
+        now.day(),
+        now.month() as usize,
+        now.year(),
+    );
+    let accent = mark_accent(c);
+    let dark = c.look.dark;
+    div()
+        .id("ntp-greeting")
+        .debug_selector(|| "ntp-greeting".into())
+        .absolute()
+        .left(px(bar.x))
+        .top(px(bar.y - 152.0))
+        .w(px(bar.w))
+        .flex()
+        .flex_col()
+        .items_center()
+        .font_family(crate::look::ui_font())
+        .child(
+            div()
+                .relative()
+                .size(px(40.0))
+                .children(MarkLayer::PAINT_ORDER.iter().map(move |&layer| {
+                    img(themed_mark_layer(accent, dark, layer))
+                        .absolute()
+                        .left(px(0.0))
+                        .top(px(0.0))
+                        .size(px(40.0))
+                })),
+        )
+        .child(
+            div()
+                .mt(px(14.0))
+                .flex()
+                .items_baseline()
+                .text_size(px(34.0))
+                .line_height(px(40.0))
+                .font_weight(FontWeight::SEMIBOLD)
+                .child(
+                    div()
+                        .text_color(c.p.text_secondary)
+                        .child(SharedString::from(greeting)),
+                )
+                .child(
+                    div()
+                        .text_color(c.p.text)
+                        .child(SharedString::from(" SaaDi")),
+                ),
+        )
+        .child(
+            div()
+                .mt(px(6.0))
+                .text_size(px(14.0))
+                .line_height(px(18.0))
+                .text_color(c.p.text_secondary)
+                .child(SharedString::from(date)),
+        )
+        .into_any_element()
+}
+
 pub fn new_tab_page(c: &Chrome, page: Rect, tab: &Tab, panel: Option<&CommandPanel>) -> AnyElement {
     crate::chrome_slots::compose(
         crate::chrome_slots::SlotId::NewTabRoot,
@@ -440,7 +547,10 @@ fn stock_new_tab_page(
     let bar = geometry.bar;
     let local = Rect::new(bar.x - page.x, bar.y - page.y, bar.w, bar.h);
     let show_heading = incognito && local.y >= HEADING_ICON_HEIGHT;
-    let mark_room = if incognito {
+    let show_greeting = !incognito && local.y >= 170.0;
+    let mark_room = if show_greeting {
+        0.0
+    } else if incognito {
         local.y - HEADING_HEIGHT - HEADING_GAP_ABOVE_MARK
     } else {
         local.y
@@ -473,6 +583,7 @@ fn stock_new_tab_page(
                     .child(mark(c, tab, geometry.mark, page)),
             )
         })
+        .when(show_greeting, |this| this.child(greeting_block(c, local)))
         .child(crate::omnibox::view::hero_bar(c, local, hero.is_some()))
         .child(extras::NtpExtrasLayer::new(
             c,
@@ -506,6 +617,20 @@ mod tests {
             geometry.mark.x + MARK_SIZE / 2.0,
             190.0 + 1315.0 / 2.0 + 1.0
         );
+    }
+
+    #[test]
+    fn greeting_and_date_follow_local_time() {
+        assert_eq!(greeting_for_hour(5), "Good morning,");
+        assert_eq!(greeting_for_hour(11), "Good morning,");
+        assert_eq!(greeting_for_hour(12), "Good afternoon,");
+        assert_eq!(greeting_for_hour(16), "Good afternoon,");
+        assert_eq!(greeting_for_hour(17), "Good evening,");
+        assert_eq!(greeting_for_hour(20), "Good evening,");
+        assert_eq!(greeting_for_hour(21), "Good night,");
+        assert_eq!(greeting_for_hour(4), "Good night,");
+        assert_eq!(date_line(2, 22, 12, 2026), "Tuesday, 22 December 2026");
+        assert_eq!(date_line(0, 1, 1, 2027), "Sunday, 1 January 2027");
     }
 
     #[test]
