@@ -1530,7 +1530,7 @@ impl AppCoordinator {
             crate::page_inert::watch_panel(
                 self.weak(),
                 window.clone(),
-                crate::page_inert::root_of(view.handle().as_ptr() as isize),
+                view.handle().as_ptr() as isize,
             );
         }
     }
@@ -1544,10 +1544,21 @@ impl AppCoordinator {
             .filter(|entry| !entry.hidden)
             .and_then(|entry| entry.engine_tab);
         let Some(engine_tab) = engine_tab else {
+            #[cfg(windows)]
+            crate::page_inert::panel_log(&format!(
+                "engine_focus skipped window={window} no visible panel tab"
+            ));
             return;
         };
+        #[cfg(windows)]
+        crate::page_inert::panel_log(&format!(
+            "engine_focus window={window} engine_tab={engine_tab:?}"
+        ));
         if let Some(engine) = self.engine() {
-            let _ = engine.focus(engine_tab);
+            let outcome = engine.focus(engine_tab);
+            #[cfg(windows)]
+            crate::page_inert::panel_log(&format!("engine_focus outcome={outcome:?}"));
+            let _ = outcome;
         }
         let window = window.clone();
         self.post(move |me| {
