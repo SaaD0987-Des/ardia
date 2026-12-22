@@ -594,12 +594,23 @@ impl AppCoordinator {
     }
 
     pub(crate) fn note_page_press(&self, payload: &serde_json::Value) {
-        let Some(tab) = payload
+        let Some(engine_tab) = payload
             .get("tab")
             .and_then(serde_json::Value::as_u64)
             .and_then(EngineTabId::from_raw)
-            .and_then(|tab| self.state_tab(tab))
         else {
+            return;
+        };
+        let panel_press = self.bridge.lock().side_panels.values().any(|entry| {
+            !entry.hidden && entry.engine_tab == Some(engine_tab)
+        });
+        if panel_press {
+            if let Some(engine) = self.engine() {
+                let _ = engine.focus(engine_tab);
+            }
+            return;
+        }
+        let Some(tab) = self.state_tab(engine_tab) else {
             return;
         };
         let Some(window) = self

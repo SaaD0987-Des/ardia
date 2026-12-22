@@ -193,6 +193,7 @@ pub struct BrowserWindowView {
     clicked_page: Option<(TabId, String)>,
     rename_opened_by_press: bool,
     side_panel_rect: Option<Rect>,
+    side_panel_focused_view: Option<usize>,
     title: String,
     toast_timers: crate::popovers::toast::ToastTimers,
     toast_seen: std::collections::HashSet<u64>,
@@ -603,6 +604,7 @@ impl BrowserWindowView {
             clicked_page: None,
             rename_opened_by_press: false,
             side_panel_rect: None,
+            side_panel_focused_view: None,
             title: String::new(),
             toast_timers: Default::default(),
             toast_seen: std::collections::HashSet::new(),
@@ -1966,6 +1968,13 @@ impl BrowserWindowView {
         }
     }
 
+    fn focus_side_panel_now(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let slot = TabId::new("extension-side-panel");
+        if self.popup_natives.focus(&slot, window, cx) {
+            self.host.focus_side_panel(&self.window_id);
+        }
+    }
+
     fn keep_focus_on_chrome_press(
         &mut self,
         event: &gpui::MouseDownEvent,
@@ -1976,9 +1985,7 @@ impl BrowserWindowView {
             let x = crate::scale::points(event.position.x);
             let y = crate::scale::points(event.position.y);
             if x >= rect.x && x < rect.x + rect.w && y >= rect.y && y < rect.y + rect.h {
-                let slot = TabId::new("extension-side-panel");
-                self.popup_natives.focus(&slot, window, cx);
-                self.host.focus_side_panel(&self.window_id);
+                self.focus_side_panel_now(window, cx);
                 return;
             }
         }
@@ -5752,6 +5759,25 @@ impl BrowserWindowView {
                     div().size_full().child(view).into_any_element()
                 })
         };
+        let shown_panel_view = if panel_motion.current {
+            side_panel
+                .as_ref()
+                .and_then(|panel| panel.view)
+                .map(|view| view.as_ptr() as usize)
+        } else {
+            None
+        };
+        if shown_panel_view.is_none() && !self.host.side_panel_wanted(&self.window_id) {
+            self.side_panel_focused_view = None;
+        }
+        if shown_panel_view.is_some() && shown_panel_view != self.side_panel_focused_view {
+            self.side_panel_focused_view = shown_panel_view;
+            cx.on_next_frame(window, |view, window, cx| {
+                cx.on_next_frame(window, |view, window, cx| {
+                    view.focus_side_panel_now(window, cx);
+                });
+            });
+        }
         let active = state.active_tab(self.window_id.as_str()).cloned();
         let host = Arc::clone(&self.host);
         let native_menu = if self.host.native_menus()

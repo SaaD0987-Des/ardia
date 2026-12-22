@@ -79,6 +79,7 @@ pub fn press_of(message: u32, mouse_data: u32) -> Option<(Press, Button)> {
 
 struct Inert {
     windows: HashMap<WindowId, (isize, Weak<AppCoordinator>)>,
+    panels: HashMap<WindowId, (isize, Weak<AppCoordinator>)>,
     swallowed: PressClaims<Button, WindowId>,
     touches: PressClaims<u32, WindowId>,
     hook: HHOOK,
@@ -95,7 +96,11 @@ impl Inert {
     }
 
     fn sync_hook(&mut self) {
-        if self.windows.is_empty() && self.swallowed.is_empty() && self.touches.is_empty() {
+        if self.windows.is_empty()
+            && self.panels.is_empty()
+            && self.swallowed.is_empty()
+            && self.touches.is_empty()
+        {
             for hook in [&mut self.hook, &mut self.message_hook, &mut self.sent_hook] {
                 if !hook.is_null() {
                     unsafe { UnhookWindowsHookEx(*hook) };
@@ -158,6 +163,7 @@ impl Inert {
 thread_local! {
     static INERT: RefCell<Inert> = RefCell::new(Inert {
         windows: HashMap::new(),
+        panels: HashMap::new(),
         swallowed: PressClaims::default(),
         touches: PressClaims::default(),
         hook: std::ptr::null_mut(),
@@ -186,6 +192,7 @@ pub fn release(window: &WindowId) {
 pub fn forget(window: &WindowId) {
     INERT.with_borrow_mut(|state| {
         state.windows.remove(window);
+        state.panels.remove(window);
         state.swallowed.forget(window);
         state.touches.forget(window);
         state.sync_hook();
@@ -194,6 +201,50 @@ pub fn forget(window: &WindowId) {
 
 pub fn holds(window: &WindowId) -> bool {
     INERT.with_borrow(|state| state.windows.contains_key(window))
+}
+
+pub fn root_of(view: isize) -> isize {
+    if view == 0 {
+        return 0;
+    }
+    let root = unsafe { GetAncestor(view as HWND, GA_ROOT) };
+    if root.is_null() { view } else { root as isize }
+}
+
+pub fn watch_panel(coordinator: Weak<AppCoordinator>, window: WindowId, root: isize) {
+    if root == 0 {
+        return;
+    }
+    INERT.with_borrow_mut(|state| {
+        state.panels.insert(window, (root, coordinator));
+        state.sync_hook();
+    });
+}
+
+pub fn release_panel(window: &WindowId) {
+    INERT.with_borrow_mut(|state| {
+        state.panels.remove(window);
+        state.sync_hook();
+    });
+}
+
+fn panel_pressed(target: HWND) {
+    let root = unsafe { GetAncestor(target, GA_ROOT) } as isize;
+    if root == 0 {
+        return;
+    }
+    let found = INERT.with_borrow(|state| {
+        state
+            .panels
+            .iter()
+            .find(|(_, (held, _))| *held == root)
+            .map(|(window, (_, coordinator))| (window.clone(), coordinator.clone()))
+    });
+    if let Some((window, coordinator)) = found
+        && let Some(coordinator) = coordinator.upgrade()
+    {
+        coordinator.focus_side_panel_window(&window);
+    }
 }
 
 pub fn is_inert(native: isize) -> bool {
@@ -318,6 +369,9 @@ unsafe extern "system" fn mouse_hook(code: i32, wparam: WPARAM, lparam: LPARAM) 
         } else {
             0
         };
+        if matches!(press_of(message, mouse_data), Some((Press::Down, _))) {
+            panel_pressed(base.hwnd);
+        }
         if let Some((press, owner)) = swallows(base.hwnd, message, mouse_data) {
             if press == Press::Down {
                 pressed_in(owner);

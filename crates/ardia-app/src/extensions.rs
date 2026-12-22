@@ -1365,6 +1365,8 @@ impl AppCoordinator {
     }
 
     fn hide_side_panel(&self, window: &WindowId) {
+        #[cfg(windows)]
+        crate::page_inert::release_panel(window);
         let changed = self
             .bridge
             .lock()
@@ -1522,6 +1524,43 @@ impl AppCoordinator {
             self.close_panel_view(gone);
         }
         self.signal.emit(HostTopics::EXTENSIONS);
+        self.focus_side_panel_window(window);
+        #[cfg(windows)]
+        if let Ok(view) = engine.native_view_handle(opened) {
+            crate::page_inert::watch_panel(
+                self.weak(),
+                window.clone(),
+                crate::page_inert::root_of(view.handle().as_ptr() as isize),
+            );
+        }
+    }
+
+    pub(crate) fn focus_side_panel_window(&self, window: &WindowId) {
+        let engine_tab = self
+            .bridge
+            .lock()
+            .side_panels
+            .get(window)
+            .filter(|entry| !entry.hidden)
+            .and_then(|entry| entry.engine_tab);
+        let Some(engine_tab) = engine_tab else {
+            return;
+        };
+        if let Some(engine) = self.engine() {
+            let _ = engine.focus(engine_tab);
+        }
+        let window = window.clone();
+        self.post(move |me| {
+            let still = me
+                .bridge
+                .lock()
+                .side_panels
+                .get(&window)
+                .is_some_and(|entry| !entry.hidden && entry.engine_tab == Some(engine_tab));
+            if still && let Some(engine) = me.engine() {
+                let _ = engine.focus(engine_tab);
+            }
+        });
     }
 
     fn close_panel_view(&self, engine_tab: EngineTabId) {
@@ -1537,6 +1576,8 @@ impl AppCoordinator {
     }
 
     pub(crate) fn shut_side_panel(&self, window: &WindowId) {
+        #[cfg(windows)]
+        crate::page_inert::release_panel(window);
         let Some(entry) = self.bridge.lock().side_panels.remove(window) else {
             return;
         };
