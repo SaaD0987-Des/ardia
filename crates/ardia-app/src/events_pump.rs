@@ -605,9 +605,6 @@ impl AppCoordinator {
             !entry.hidden && entry.engine_tab == Some(engine_tab)
         });
         if panel_press {
-            if let Some(engine) = self.engine() {
-                let _ = engine.focus(engine_tab);
-            }
             return;
         }
         let Some(tab) = self.state_tab(engine_tab) else {

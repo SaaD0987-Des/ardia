@@ -14,7 +14,8 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     CWPSTRUCT, CallNextHookEx, EnumChildWindows, GA_PARENT, GA_ROOT, GW_OWNER, GetAncestor,
     GetClassNameW, GetForegroundWindow, GetMessageW, GetWindow, GetWindowRect,
     GetWindowThreadProcessId, HC_ACTION, HHOOK, IsWindow, MSLLHOOKSTRUCT, MOUSEHOOKSTRUCT,
-    MOUSEHOOKSTRUCTEX, MSG, PM_REMOVE, POINTER_MESSAGE_FLAG_CANCELED, SetForegroundWindow,
+    MOUSEHOOKSTRUCTEX, MSG, PM_REMOVE, POINTER_MESSAGE_FLAG_CANCELED, SetActiveWindow,
+    SetForegroundWindow,
     SetWindowsHookExW, UnhookWindowsHookEx, WH_CALLWNDPROC, WH_GETMESSAGE, WH_MOUSE, WH_MOUSE_LL,
     WindowFromPoint,
     WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONDBLCLK, WM_MBUTTONDOWN, WM_MBUTTONUP,
@@ -343,7 +344,8 @@ fn focus_panel_view(view: isize, why: &str) {
     let attached = target_thread != 0
         && target_thread != current
         && (unsafe { AttachThreadInput(current, target_thread, 1) } != 0);
-    let foreground = unsafe { SetForegroundWindow(root) };
+    let foreground = unsafe { SetForegroundWindow(view) };
+    unsafe { SetActiveWindow(view) };
     let previous = unsafe { SetFocus(child) };
     let after_focus = unsafe { GetFocus() };
     if attached {
@@ -353,6 +355,16 @@ fn focus_panel_view(view: isize, why: &str) {
         "focus {why} view={view:p} root={root:p} child={child:p} child_class={} target_thread={target_thread} current={current} attached={attached} foreground_set={foreground} previous={previous:p} focus_before={before_focus:p} focus_after={after_focus:p} foreground_before={before_foreground:p} foreground_after={:p}",
         class_name(child),
         unsafe { GetForegroundWindow() }
+    ));
+}
+
+fn log_focus_state(view: isize, why: &str) {
+    let foreground = unsafe { GetForegroundWindow() };
+    let focus = unsafe { GetFocus() };
+    panel_log(&format!(
+        "state {why} view={view:#x} foreground={foreground:p} foreground_class={} focus={focus:p} focus_class={}",
+        class_name(foreground),
+        class_name(focus)
     ));
 }
 
@@ -440,9 +452,11 @@ unsafe extern "system" fn panel_mouse_hook(
                     focus_panel_view(view, "click");
                     std::thread::sleep(std::time::Duration::from_millis(60));
                     let foreground = unsafe { GetForegroundWindow() } as isize;
-                    if root_of(foreground) == root_of(view) {
+                    if foreground == view || root_of(foreground) == root_of(view) {
                         focus_panel_view(view, "click-late");
                     }
+                    std::thread::sleep(std::time::Duration::from_millis(200));
+                    log_focus_state(view, "click+200ms");
                 });
             }
         }
@@ -462,10 +476,8 @@ fn panel_pressed(target: HWND) {
             .find(|(_, (held, _))| *held == root)
             .map(|(window, (_, coordinator))| (window.clone(), coordinator.clone()))
     });
-    if let Some((window, coordinator)) = found
-        && let Some(coordinator) = coordinator.upgrade()
-    {
-        coordinator.focus_side_panel_window(&window);
+    if let Some((window, _coordinator)) = found {
+        panel_log(&format!("panel press window={window} root={root:#x}"));
     }
 }
 
