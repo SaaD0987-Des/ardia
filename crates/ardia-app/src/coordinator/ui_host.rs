@@ -1703,6 +1703,19 @@ impl UiHost for AppCoordinator {
         AppCoordinator::side_panel_wanted(self, window_id)
     }
 
+    fn focus_side_panel(&self, window_id: &WindowId) {
+        let engine_tab = self
+            .bridge
+            .lock()
+            .side_panels
+            .get(window_id)
+            .filter(|entry| !entry.hidden)
+            .and_then(|entry| entry.engine_tab);
+        if let (Some(engine_tab), Some(engine)) = (engine_tab, self.engine()) {
+            let _ = engine.focus(engine_tab);
+        }
+    }
+
     fn extension_install(
         &self,
         window_id: &WindowId,

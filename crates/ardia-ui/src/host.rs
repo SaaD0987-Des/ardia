@@ -397,6 +397,8 @@ pub trait UiHost: Send + Sync + 'static {
         self.side_panel(window_id).is_some()
     }
 
+    fn focus_side_panel(&self, _window_id: &WindowId) {}
+
     fn extension_install(
         &self,
         _window_id: &WindowId,
