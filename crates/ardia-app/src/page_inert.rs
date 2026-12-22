@@ -240,7 +240,7 @@ pub fn watch_panel(coordinator: Weak<AppCoordinator>, window: WindowId, view: is
     sync_panel_count();
     start_panel_hook();
     INERT.with_borrow_mut(|state| {
-        state.panels.insert(window, (root_of(view), coordinator));
+        state.panels.insert(window, (view, coordinator));
         state.sync_hook();
     });
     if previous != Some(view) {
@@ -463,19 +463,24 @@ unsafe extern "system" fn panel_mouse_hook(
 }
 
 fn panel_pressed(target: HWND) {
-    let root = unsafe { GetAncestor(target, GA_ROOT) } as isize;
-    if root == 0 {
-        return;
+    let mut chain = Vec::new();
+    let mut cursor = target;
+    while !cursor.is_null() {
+        chain.push(cursor as isize);
+        cursor = unsafe { GetAncestor(cursor, GA_PARENT) };
     }
     let found = INERT.with_borrow(|state| {
         state
             .panels
             .iter()
-            .find(|(_, (held, _))| *held == root)
+            .find(|(_, (held, _))| chain.contains(held))
             .map(|(window, (_, coordinator))| (window.clone(), coordinator.clone()))
     });
-    if let Some((window, _coordinator)) = found {
-        panel_log(&format!("panel press window={window} root={root:#x}"));
+    if let Some((window, coordinator)) = found {
+        panel_log(&format!("panel press window={window} target={target:p}"));
+        if let Some(coordinator) = coordinator.upgrade() {
+            coordinator.panel_pressed_in(window);
+        }
     }
 }
 

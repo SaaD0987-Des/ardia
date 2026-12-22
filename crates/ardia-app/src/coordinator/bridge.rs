@@ -296,6 +296,7 @@ pub struct Bridge {
     pub resize_acks: crate::resize_acks::ResizeAcks,
     pub(crate) chrome_recoverable: HashSet<WindowId>,
     pub(crate) page_presses: HashSet<WindowId>,
+    pub(crate) panel_presses: HashSet<WindowId>,
     pub(crate) pages_to_refocus: HashMap<WindowId, Vec<TabId>>,
     pub(crate) overlay_holds: crate::popup_host::OverlayHolds,
     pub(crate) placed_slots:

@@ -533,7 +533,8 @@ impl BrowserWindowView {
                 | HostTopics::PICTURES
                 | HostTopics::MENU_CLOSED
                 | HostTopics::MENU_BAR
-                | HostTopics::PAGE_PRESSED,
+                | HostTopics::PAGE_PRESSED
+                | HostTopics::PANEL_PRESSED,
             window,
             cx,
             Self::on_host_data,
@@ -861,6 +862,12 @@ impl BrowserWindowView {
     }
 
     fn on_host_data(&mut self, topics: HostTopics, window: &mut Window, cx: &mut Context<Self>) {
+        if topics.contains(HostTopics::PANEL_PRESSED)
+            && self.host.take_panel_press(&self.window_id)
+            && !self.removed
+        {
+            self.focus_side_panel_now(window, cx);
+        }
         if topics.contains(HostTopics::PAGE_PRESSED)
             && self.host.take_page_press(&self.window_id)
             && (self.overlay_state.occludes_page || self.swipe.engaged())
@@ -3882,6 +3889,7 @@ impl BrowserWindowView {
     fn restore_focus_on_activation(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if window.is_window_active()
             && !self.panel.is_open()
+            && !self.popup_natives.holds_focus(window, cx)
             && self.natives.holds_focus(window, cx)
             && let Some(tab) = self.active_tab().map(|tab| tab.id.clone())
         {
@@ -3890,6 +3898,9 @@ impl BrowserWindowView {
     }
 
     fn chrome_free_for_page(&self, window: &Window, cx: &App) -> bool {
+        if self.popup_natives.holds_focus(window, cx) {
+            return false;
+        }
         let stale_bar = (!self.panel.is_open() || self.panel.is_hero())
             && self.panel.input.focus_handle(cx).is_focused(window);
         match window.focused(cx) {

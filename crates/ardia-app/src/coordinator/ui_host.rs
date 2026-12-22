@@ -1316,6 +1316,10 @@ impl UiHost for AppCoordinator {
         self.bridge.lock().page_presses.remove(window)
     }
 
+    fn take_panel_press(&self, window: &WindowId) -> bool {
+        self.bridge.lock().panel_presses.remove(window)
+    }
+
     fn take_pages_to_refocus(&self, window: &WindowId) -> Vec<TabId> {
         self.bridge
             .lock()

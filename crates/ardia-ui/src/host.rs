@@ -1004,6 +1004,10 @@ pub trait UiHost: Send + Sync + 'static {
         false
     }
 
+    fn take_panel_press(&self, _window: &WindowId) -> bool {
+        false
+    }
+
     fn take_pages_to_refocus(&self, _window: &WindowId) -> Vec<TabId> {
         Vec::new()
     }

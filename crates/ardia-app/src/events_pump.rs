@@ -601,10 +601,15 @@ impl AppCoordinator {
         else {
             return;
         };
-        let panel_press = self.bridge.lock().side_panels.values().any(|entry| {
-            !entry.hidden && entry.engine_tab == Some(engine_tab)
-        });
-        if panel_press {
+        let panel_window = self
+            .bridge
+            .lock()
+            .side_panels
+            .iter()
+            .find(|(_, entry)| !entry.hidden && entry.engine_tab == Some(engine_tab))
+            .map(|(window, _)| window.clone());
+        if let Some(window) = panel_window {
+            self.panel_pressed_in(window);
             return;
         }
         let Some(tab) = self.state_tab(engine_tab) else {
@@ -657,6 +662,11 @@ impl AppCoordinator {
     pub(crate) fn page_pressed_in(&self, window: WindowId) {
         self.bridge.lock().page_presses.insert(window);
         self.signal.emit(HostTopics::PAGE_PRESSED);
+    }
+
+    pub(crate) fn panel_pressed_in(&self, window: WindowId) {
+        self.bridge.lock().panel_presses.insert(window);
+        self.signal.emit(HostTopics::PANEL_PRESSED);
     }
 
     pub(crate) fn state_window(&self, window: EngineWindowId) -> Option<WindowId> {
