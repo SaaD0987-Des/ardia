@@ -1557,7 +1557,7 @@ impl AppCoordinator {
         if let Some(engine) = self.engine() {
             let outcome = engine.focus(engine_tab);
             #[cfg(windows)]
-            crate::page_inert::panel_log(&format!("engine_focus outcome={outcome:?}"));
+            crate::page_inert::panel_log(&format!("engine_focus ok={}", outcome.is_ok()));
             let _ = outcome;
         }
         let window = window.clone();

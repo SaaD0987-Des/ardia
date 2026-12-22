@@ -1,6 +1,7 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::io::Write as _;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, Once, Weak};
 
 use ardia_platform::popup::PressClaims;
@@ -196,6 +197,11 @@ pub fn release(window: &WindowId) {
 }
 
 pub fn forget(window: &WindowId) {
+    panel_views()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .remove(window);
+    sync_panel_count();
     INERT.with_borrow_mut(|state| {
         state.windows.remove(window);
         state.panels.remove(window);
@@ -227,19 +233,22 @@ pub fn watch_panel(coordinator: Weak<AppCoordinator>, window: WindowId, view: is
         root_of(view),
         unsafe { GetWindowThreadProcessId(view as HWND, &mut 0u32) }
     ));
-    panel_views()
+    let previous = panel_views()
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
         .insert(window.clone(), view);
+    sync_panel_count();
     start_panel_hook();
     INERT.with_borrow_mut(|state| {
         state.panels.insert(window, (root_of(view), coordinator));
         state.sync_hook();
     });
-    std::thread::spawn(move || {
-        std::thread::sleep(std::time::Duration::from_millis(350));
-        focus_panel_view(view, "open");
-    });
+    if previous != Some(view) {
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(350));
+            focus_panel_view(view, "open");
+        });
+    }
 }
 
 pub fn release_panel(window: &WindowId) {
@@ -248,10 +257,21 @@ pub fn release_panel(window: &WindowId) {
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
         .remove(window);
+    sync_panel_count();
     INERT.with_borrow_mut(|state| {
         state.panels.remove(window);
         state.sync_hook();
     });
+}
+
+static PANEL_COUNT: AtomicUsize = AtomicUsize::new(0);
+
+fn sync_panel_count() {
+    let count = panel_views()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .len();
+    PANEL_COUNT.store(count, Ordering::Relaxed);
 }
 
 fn panel_views() -> &'static Mutex<HashMap<WindowId, isize>> {
@@ -394,12 +414,6 @@ fn panel_at(point: POINT) -> Option<isize> {
         cursor = unsafe { GetAncestor(cursor, GA_PARENT) };
     }
     let root = root_of(target as isize);
-    panel_log(&format!(
-        "click point={}x{} target={target:p} class={} root={root:#x} views={views:x?}",
-        point.x,
-        point.y,
-        class_name(target)
-    ));
     views.into_iter().find(|view| {
         chain.contains(view)
             || (root_of(*view) == root && point_in(*view as HWND, point))
@@ -412,7 +426,7 @@ unsafe extern "system" fn panel_mouse_hook(
     wparam: WPARAM,
     lparam: LPARAM,
 ) -> LRESULT {
-    if code == HC_ACTION as i32 && lparam != 0 {
+    if code == HC_ACTION as i32 && lparam != 0 && PANEL_COUNT.load(Ordering::Relaxed) > 0 {
         let message = wparam as u32;
         if matches!(
             press_of(message, 0),
@@ -420,10 +434,14 @@ unsafe extern "system" fn panel_mouse_hook(
         ) {
             let info = unsafe { std::ptr::read_unaligned(lparam as *const MSLLHOOKSTRUCT) };
             if let Some(view) = panel_at(info.pt) {
-                focus_panel_view(view, "click");
                 std::thread::spawn(move || {
+                    panel_log(&format!("click matched view={view:#x}"));
+                    focus_panel_view(view, "click");
                     std::thread::sleep(std::time::Duration::from_millis(60));
-                    focus_panel_view(view, "click-late");
+                    let foreground = unsafe { GetForegroundWindow() } as isize;
+                    if root_of(foreground) == root_of(view) {
+                        focus_panel_view(view, "click-late");
+                    }
                 });
             }
         }
