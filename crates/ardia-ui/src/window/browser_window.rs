@@ -192,7 +192,6 @@ pub struct BrowserWindowView {
     extension_home_shown: Option<TabId>,
     clicked_page: Option<(TabId, String)>,
     rename_opened_by_press: bool,
-    side_panel_rect: Option<Rect>,
     side_panel_focused_view: Option<usize>,
     title: String,
     toast_timers: crate::popovers::toast::ToastTimers,
@@ -604,7 +603,6 @@ impl BrowserWindowView {
             extension_home_shown: None,
             clicked_page: None,
             rename_opened_by_press: false,
-            side_panel_rect: None,
             side_panel_focused_view: None,
             title: String::new(),
             toast_timers: Default::default(),
@@ -1984,18 +1982,10 @@ impl BrowserWindowView {
 
     fn keep_focus_on_chrome_press(
         &mut self,
-        event: &gpui::MouseDownEvent,
+        _: &gpui::MouseDownEvent,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if let Some(rect) = self.side_panel_rect {
-            let x = crate::scale::points(event.position.x);
-            let y = crate::scale::points(event.position.y);
-            if x >= rect.x && x < rect.x + rect.w && y >= rect.y && y < rect.y + rect.h {
-                self.focus_side_panel_now(window, cx);
-                return;
-            }
-        }
         if std::mem::take(&mut self.rename_opened_by_press) {
             window.prevent_default();
             return;
@@ -5744,11 +5734,6 @@ impl BrowserWindowView {
             window,
             cx,
         );
-        self.side_panel_rect = side_panel.as_ref().map(|_| {
-            let width =
-                crate::popovers::side_panel::panel_width(state.settings.extension_side_panel_width);
-            Rect::new(panel_card.x + panel_card.w, panel_card.y, width, panel_card.h)
-        });
         let side_panel_body = {
             let slot = TabId::new("extension-side-panel");
             let handle = side_panel

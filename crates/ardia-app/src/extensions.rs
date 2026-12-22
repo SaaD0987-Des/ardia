@@ -1544,34 +1544,11 @@ impl AppCoordinator {
             .filter(|entry| !entry.hidden)
             .and_then(|entry| entry.engine_tab);
         let Some(engine_tab) = engine_tab else {
-            #[cfg(windows)]
-            crate::page_inert::panel_log(&format!(
-                "engine_focus skipped window={window} no visible panel tab"
-            ));
             return;
         };
-        #[cfg(windows)]
-        crate::page_inert::panel_log(&format!(
-            "engine_focus window={window} engine_tab={engine_tab:?}"
-        ));
         if let Some(engine) = self.engine() {
-            let outcome = engine.focus(engine_tab);
-            #[cfg(windows)]
-            crate::page_inert::panel_log(&format!("engine_focus ok={}", outcome.is_ok()));
-            let _ = outcome;
+            let _ = engine.focus(engine_tab);
         }
-        let window = window.clone();
-        self.post(move |me| {
-            let still = me
-                .bridge
-                .lock()
-                .side_panels
-                .get(&window)
-                .is_some_and(|entry| !entry.hidden && entry.engine_tab == Some(engine_tab));
-            if still && let Some(engine) = me.engine() {
-                let _ = engine.focus(engine_tab);
-            }
-        });
     }
 
     fn close_panel_view(&self, engine_tab: EngineTabId) {

@@ -1,22 +1,15 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
-use std::io::Write as _;
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Mutex, Once, Weak};
+use std::sync::Weak;
 
 use ardia_platform::popup::PressClaims;
 use ardia_state::WindowId;
-use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
-use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows_sys::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
-use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetFocus, SetFocus};
+use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+use windows_sys::Win32::System::Threading::GetCurrentThreadId;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    CWPSTRUCT, CallNextHookEx, EnumChildWindows, GA_PARENT, GA_ROOT, GW_OWNER, GetAncestor,
-    GetClassNameW, GetForegroundWindow, GetMessageW, GetWindow, GetWindowRect,
-    GetWindowThreadProcessId, HC_ACTION, HHOOK, IsWindow, MSLLHOOKSTRUCT, MOUSEHOOKSTRUCT,
-    MOUSEHOOKSTRUCTEX, MSG, PM_REMOVE, POINTER_MESSAGE_FLAG_CANCELED, SetForegroundWindow,
-    SetWindowsHookExW, UnhookWindowsHookEx, WH_CALLWNDPROC, WH_GETMESSAGE, WH_MOUSE, WH_MOUSE_LL,
-    WindowFromPoint,
+    CWPSTRUCT, CallNextHookEx, GA_PARENT, GA_ROOT, GW_OWNER, GetAncestor, GetWindow, HC_ACTION,
+    HHOOK, MOUSEHOOKSTRUCT, MOUSEHOOKSTRUCTEX, MSG, PM_REMOVE, POINTER_MESSAGE_FLAG_CANCELED,
+    SetWindowsHookExW, UnhookWindowsHookEx, WH_CALLWNDPROC, WH_GETMESSAGE, WH_MOUSE,
     WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONDBLCLK, WM_MBUTTONDOWN, WM_MBUTTONUP,
     WM_NCLBUTTONDBLCLK, WM_NCLBUTTONDOWN, WM_NCLBUTTONUP, WM_NCMBUTTONDBLCLK, WM_NCMBUTTONDOWN,
     WM_NCMBUTTONUP, WM_NCRBUTTONDBLCLK, WM_NCRBUTTONDOWN, WM_NCRBUTTONUP, WM_NCXBUTTONDBLCLK,
@@ -197,11 +190,6 @@ pub fn release(window: &WindowId) {
 }
 
 pub fn forget(window: &WindowId) {
-    panel_views()
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .remove(window);
-    sync_panel_count();
     INERT.with_borrow_mut(|state| {
         state.windows.remove(window);
         state.panels.remove(window);
@@ -215,251 +203,21 @@ pub fn holds(window: &WindowId) -> bool {
     INERT.with_borrow(|state| state.windows.contains_key(window))
 }
 
-pub fn root_of(view: isize) -> isize {
-    if view == 0 {
-        return 0;
-    }
-    let root = unsafe { GetAncestor(view as HWND, GA_ROOT) };
-    if root.is_null() { view } else { root as isize }
-}
-
 pub fn watch_panel(coordinator: Weak<AppCoordinator>, window: WindowId, view: isize) {
     if view == 0 {
         return;
     }
-    panel_log(&format!(
-        "watch window={window} view={view:#x} class={} root={:#x} thread={}",
-        class_name(view as HWND),
-        root_of(view),
-        { let mut pid = 0u32; unsafe { GetWindowThreadProcessId(view as HWND, &mut pid) } }
-    ));
-    let previous = panel_views()
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .insert(window.clone(), view);
-    sync_panel_count();
-    start_panel_hook();
     INERT.with_borrow_mut(|state| {
         state.panels.insert(window, (view, coordinator));
         state.sync_hook();
     });
-    if previous != Some(view) {
-        std::thread::spawn(move || {
-            std::thread::sleep(std::time::Duration::from_millis(350));
-            focus_panel_view(view, "open");
-        });
-    }
 }
 
 pub fn release_panel(window: &WindowId) {
-    panel_log(&format!("release window={window}"));
-    panel_views()
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .remove(window);
-    sync_panel_count();
     INERT.with_borrow_mut(|state| {
         state.panels.remove(window);
         state.sync_hook();
     });
-}
-
-static PANEL_COUNT: AtomicUsize = AtomicUsize::new(0);
-
-fn sync_panel_count() {
-    let count = panel_views()
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .len();
-    PANEL_COUNT.store(count, Ordering::Relaxed);
-}
-
-fn panel_views() -> &'static Mutex<HashMap<WindowId, isize>> {
-    static VIEWS: std::sync::LazyLock<Mutex<HashMap<WindowId, isize>>> =
-        std::sync::LazyLock::new(|| Mutex::new(HashMap::new()));
-    &VIEWS
-}
-
-pub fn panel_log(line: &str) {
-    let path = std::env::temp_dir().join("ardia-panel-focus.log");
-    if std::fs::metadata(&path).is_ok_and(|meta| meta.len() > 262_144) {
-        let _ = std::fs::remove_file(&path);
-    }
-    let stamp = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|elapsed| elapsed.as_millis())
-        .unwrap_or_default();
-    if let Ok(mut file) = std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(path)
-    {
-        let _ = writeln!(file, "{stamp} {line}");
-    }
-}
-
-fn class_name(window: HWND) -> String {
-    if window.is_null() {
-        return "null".to_owned();
-    }
-    let mut name = [0u16; 64];
-    let length = unsafe { GetClassNameW(window, name.as_mut_ptr(), name.len() as i32) };
-    String::from_utf16_lossy(&name[..usize::try_from(length).unwrap_or(0)])
-}
-
-unsafe extern "system" fn note_child(child: HWND, found: LPARAM) -> windows_sys::core::BOOL {
-    let found = unsafe { &mut *(found as *mut Vec<HWND>) };
-    found.push(child);
-    1
-}
-
-fn render_child(view: HWND) -> HWND {
-    if class_name(view) == "Chrome_RenderWidgetHostHWND" {
-        return view;
-    }
-    let mut children: Vec<HWND> = Vec::new();
-    unsafe {
-        EnumChildWindows(view, Some(note_child), (&raw mut children) as LPARAM);
-    }
-    children
-        .into_iter()
-        .find(|child| class_name(*child) == "Chrome_RenderWidgetHostHWND")
-        .unwrap_or(view)
-}
-
-fn focus_panel_view(view: isize, why: &str) {
-    let view = view as HWND;
-    if view.is_null() || unsafe { IsWindow(view) } == 0 {
-        panel_log(&format!("focus {why} view={view:p} gone"));
-        return;
-    }
-    let root = root_of(view as isize) as HWND;
-    let child = render_child(view);
-    let mut pid = 0u32;
-    let target_thread = unsafe { GetWindowThreadProcessId(child, &mut pid) };
-    let current = unsafe { GetCurrentThreadId() };
-    let before_focus = unsafe { GetFocus() };
-    let before_foreground = unsafe { GetForegroundWindow() };
-    let attached = target_thread != 0
-        && target_thread != current
-        && (unsafe { AttachThreadInput(current, target_thread, 1) } != 0);
-    let foreground = unsafe { SetForegroundWindow(view) };
-    let previous = unsafe { SetFocus(child) };
-    let after_focus = unsafe { GetFocus() };
-    if attached {
-        unsafe { AttachThreadInput(current, target_thread, 0) };
-    }
-    panel_log(&format!(
-        "focus {why} view={view:p} root={root:p} child={child:p} child_class={} target_thread={target_thread} current={current} attached={attached} foreground_set={foreground} previous={previous:p} focus_before={before_focus:p} focus_after={after_focus:p} foreground_before={before_foreground:p} foreground_after={:p}",
-        class_name(child),
-        unsafe { GetForegroundWindow() }
-    ));
-}
-
-fn log_focus_state(view: isize, why: &str) {
-    let foreground = unsafe { GetForegroundWindow() };
-    let focus = unsafe { GetFocus() };
-    panel_log(&format!(
-        "state {why} view={view:#x} foreground={foreground:p} foreground_class={} focus={focus:p} focus_class={}",
-        class_name(foreground),
-        class_name(focus)
-    ));
-}
-
-fn start_panel_hook() {
-    static START: Once = Once::new();
-    START.call_once(|| {
-        let started = std::thread::Builder::new()
-            .name("ardia-panel-focus".to_owned())
-            .spawn(|| {
-                let hook = unsafe {
-                    SetWindowsHookExW(
-                        WH_MOUSE_LL,
-                        Some(panel_mouse_hook),
-                        GetModuleHandleW(std::ptr::null()),
-                        0,
-                    )
-                };
-                panel_log(&format!(
-                    "ll_hook installed={} thread={}",
-                    !hook.is_null(),
-                    unsafe { GetCurrentThreadId() }
-                ));
-                if hook.is_null() {
-                    return;
-                }
-                let mut message = MSG::default();
-                while unsafe { GetMessageW(&mut message, std::ptr::null_mut(), 0, 0) } > 0 {}
-                unsafe { UnhookWindowsHookEx(hook) };
-            });
-        if let Err(problem) = started {
-            panel_log(&format!("ll_hook thread failed: {problem}"));
-        }
-    });
-}
-
-fn point_in(window: HWND, point: POINT) -> bool {
-    let mut rect = RECT::default();
-    (unsafe { GetWindowRect(window, &mut rect) } != 0)
-        && point.x >= rect.left
-        && point.x < rect.right
-        && point.y >= rect.top
-        && point.y < rect.bottom
-}
-
-fn panel_at(point: POINT) -> Option<isize> {
-    let views: Vec<isize> = panel_views()
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .values()
-        .copied()
-        .collect();
-    if views.is_empty() {
-        return None;
-    }
-    let target = unsafe { WindowFromPoint(point) };
-    let mut chain = Vec::new();
-    let mut cursor = target;
-    while !cursor.is_null() {
-        chain.push(cursor as isize);
-        cursor = unsafe { GetAncestor(cursor, GA_PARENT) };
-    }
-    let root = root_of(target as isize);
-    views.into_iter().find(|view| {
-        chain.contains(view)
-            || (root_of(*view) == root && point_in(*view as HWND, point))
-            || point_in(root_of(*view) as HWND, point) && root_of(*view) == root
-    })
-}
-
-unsafe extern "system" fn panel_mouse_hook(
-    code: i32,
-    wparam: WPARAM,
-    lparam: LPARAM,
-) -> LRESULT {
-    if code == HC_ACTION as i32 && lparam != 0 && PANEL_COUNT.load(Ordering::Relaxed) > 0 {
-        let message = wparam as u32;
-        if matches!(
-            press_of(message, 0),
-            Some((Press::Down, Button::Left | Button::Right | Button::Middle))
-        ) {
-            let info = unsafe { std::ptr::read_unaligned(lparam as *const MSLLHOOKSTRUCT) };
-            if let Some(view) = panel_at(info.pt) {
-                std::thread::spawn(move || {
-                    panel_log(&format!("click matched view={view:#x}"));
-                    focus_panel_view(view, "click");
-                    std::thread::sleep(std::time::Duration::from_millis(60));
-                    let foreground = unsafe { GetForegroundWindow() } as isize;
-                    if foreground == view || root_of(foreground) == root_of(view) {
-                        focus_panel_view(view, "click-late");
-                    }
-                    std::thread::sleep(std::time::Duration::from_millis(200));
-                    log_focus_state(view, "click+200ms");
-                });
-            }
-        }
-    }
-    unsafe { CallNextHookEx(std::ptr::null_mut(), code, wparam, lparam) }
 }
 
 fn panel_pressed(target: HWND) {
@@ -477,7 +235,6 @@ fn panel_pressed(target: HWND) {
             .map(|(window, (_, coordinator))| (window.clone(), coordinator.clone()))
     });
     if let Some((window, coordinator)) = found {
-        panel_log(&format!("panel press window={window} target={target:p}"));
         if let Some(coordinator) = coordinator.upgrade() {
             coordinator.panel_pressed_in(window);
         }
