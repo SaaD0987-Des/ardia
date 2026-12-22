@@ -14,8 +14,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     CWPSTRUCT, CallNextHookEx, EnumChildWindows, GA_PARENT, GA_ROOT, GW_OWNER, GetAncestor,
     GetClassNameW, GetForegroundWindow, GetMessageW, GetWindow, GetWindowRect,
     GetWindowThreadProcessId, HC_ACTION, HHOOK, IsWindow, MSLLHOOKSTRUCT, MOUSEHOOKSTRUCT,
-    MOUSEHOOKSTRUCTEX, MSG, PM_REMOVE, POINTER_MESSAGE_FLAG_CANCELED, SetActiveWindow,
-    SetForegroundWindow,
+    MOUSEHOOKSTRUCTEX, MSG, PM_REMOVE, POINTER_MESSAGE_FLAG_CANCELED, SetForegroundWindow,
     SetWindowsHookExW, UnhookWindowsHookEx, WH_CALLWNDPROC, WH_GETMESSAGE, WH_MOUSE, WH_MOUSE_LL,
     WindowFromPoint,
     WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONDBLCLK, WM_MBUTTONDOWN, WM_MBUTTONUP,
@@ -345,7 +344,6 @@ fn focus_panel_view(view: isize, why: &str) {
         && target_thread != current
         && (unsafe { AttachThreadInput(current, target_thread, 1) } != 0);
     let foreground = unsafe { SetForegroundWindow(view) };
-    unsafe { SetActiveWindow(view) };
     let previous = unsafe { SetFocus(child) };
     let after_focus = unsafe { GetFocus() };
     if attached {
