@@ -1734,6 +1734,56 @@ impl BrowserWindowView {
                     cx,
                 );
             }
+            Msg::EditPinnedApp(tab) => {
+                let state = Arc::clone(&self.state);
+                crate::popovers::pin_prompts::edit_pinned_app(
+                    &self.host,
+                    &self.emit,
+                    &self.window_id,
+                    &state,
+                    &tab,
+                    window,
+                    cx,
+                );
+            }
+            Msg::EditPinnedAppLink { tab, name } => {
+                let state = Arc::clone(&self.state);
+                crate::popovers::pin_prompts::edit_pinned_app_link(
+                    &self.host,
+                    &self.emit,
+                    &self.window_id,
+                    &state,
+                    tab,
+                    name,
+                    window,
+                    cx,
+                );
+            }
+            Msg::EditPinnedAppSave { tab, name, url } => {
+                let profile = self
+                    .state
+                    .tab(tab.as_str())
+                    .map(|t| t.profile_id.clone());
+                self.dispatch(
+                    Action::RenameTab {
+                        tab: tab.clone(),
+                        title: Some(name),
+                    },
+                    window,
+                    cx,
+                );
+                self.dispatch(
+                    Action::SetPinnedUrl {
+                        tab,
+                        url: Some(url.clone()),
+                    },
+                    window,
+                    cx,
+                );
+                if let Some(profile) = profile {
+                    self.host.fetch_pinned_logo(&profile, &url);
+                }
+            }
             Msg::LensSearch => {
                 let paths = cx.prompt_for_paths(gpui::PathPromptOptions {
                     files: true,

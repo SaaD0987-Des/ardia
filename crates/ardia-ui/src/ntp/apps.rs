@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use ardia_state::tabs::Tab;
-use ardia_state::ProfileId;
+use ardia_state::{ProfileId, TabId};
 use gpui::{
     AnyElement, App, ElementId, Hsla, IntoElement, MouseButton, ParentElement, RenderOnce,
     SharedString, Styled, Window, div, prelude::*,
@@ -124,6 +124,7 @@ struct AppsUi {
     open: bool,
     query: String,
     focus: gpui::FocusHandle,
+    menu: Option<(TabId, f32, f32)>,
 }
 
 #[derive(IntoElement)]
@@ -139,9 +140,11 @@ pub struct AppsLayer {
 }
 
 impl AppsLayer {
-    fn tile(&self, tab: &Arc<Tab>, favicon: &Favicon) -> AnyElement {
+    fn tile(&self, ui: &gpui::Entity<AppsUi>, tab: &Arc<Tab>, favicon: &Favicon) -> AnyElement {
         let emit = self.emit.clone();
         let id = tab.id.clone();
+        let menu_id = tab.id.clone();
+        let menu_ui = ui.clone();
         let name = app_name(tab);
         div()
             .id(SharedString::from(format!("ntp-app:{}", tab.id.as_str())))
@@ -161,6 +164,18 @@ impl AppsLayer {
             .cursor_pointer()
             .hover(|style| style.bg(self.p.row_hover))
             .tooltip(tooltip(name.into(), &self.p))
+            .on_mouse_down(MouseButton::Right, move |event, _, cx| {
+                cx.stop_propagation();
+                let at = (
+                    menu_id.clone(),
+                    crate::scale::points(event.position.x),
+                    crate::scale::points(event.position.y),
+                );
+                menu_ui.update(cx, |ui, cx| {
+                    ui.menu = Some(at);
+                    cx.notify();
+                });
+            })
             .on_click(move |_, window, cx| {
                 cx.stop_propagation();
                 emit.send(
@@ -187,7 +202,6 @@ impl AppsLayer {
         let matches = |tab: &Tab| {
             query.is_empty()
                 || app_name(tab).to_ascii_lowercase().contains(&query)
-                || category_of(tab).to_ascii_lowercase().contains(&query)
                 || tab.url.to_ascii_lowercase().contains(&query)
         };
         let close_ui = ui.clone();
@@ -199,6 +213,7 @@ impl AppsLayer {
             .on_mouse_down(MouseButton::Left, move |_, _, cx| {
                 close_ui.update(cx, |ui, cx| {
                     ui.open = false;
+                    ui.menu = None;
                     cx.notify();
                 });
             });
@@ -209,132 +224,79 @@ impl AppsLayer {
         } else {
             SharedString::from(query.clone())
         };
-        let mut sections: Vec<AnyElement> = Vec::new();
-        for category in CATEGORIES {
-            let apps: Vec<&(Arc<Tab>, Favicon)> = self
-                .apps
-                .iter()
-                .filter(|(tab, _)| category_of(tab) == category && matches(tab))
-                .collect();
-            if apps.is_empty() && !query.is_empty() {
-                continue;
-            }
-            let emit = self.emit.clone();
-            let profile = self.profile.clone();
-            let add_ui = ui.clone();
-            let boxes: Vec<AnyElement> = apps
-                .iter()
-                .map(|(tab, favicon)| {
-                    let emit = self.emit.clone();
-                    let id = tab.id.clone();
-                    let close_ui = ui.clone();
-                    div()
-                        .id(SharedString::from(format!(
-                            "ntp-apps-panel:{}",
-                            tab.id.as_str()
-                        )))
-                        .flex_none()
-                        .w(px(64.0))
-                        .py(px(8.0))
-                        .rounded(px(10.0))
-                        .bg(p.group_fill)
-                        .border(px(1.0))
-                        .border_color(p.hairline)
-                        .flex()
-                        .flex_col()
-                        .items_center()
-                        .gap(px(4.0))
-                        .cursor_pointer()
-                        .hover(|style| style.bg(p.row_hover))
-                        .on_click(move |_, window, cx| {
-                            cx.stop_propagation();
-                            close_ui.update(cx, |ui, cx| {
-                                ui.open = false;
-                                cx.notify();
-                            });
-                            emit.send(
-                                Msg::PickTab {
-                                    tab: id.clone(),
-                                    toggle: false,
-                                    range: false,
-                                },
-                                window,
-                                cx,
-                            );
-                        })
-                        .child(render_favicon(favicon, 28.0, &p))
-                        .child(
-                            div()
-                                .max_w(px(60.0))
-                                .overflow_hidden()
-                                .text_size(px(11.0))
-                                .line_height(px(13.0))
-                                .text_color(p.text)
-                                .child(SharedString::from(app_name(tab))),
-                        )
-                        .into_any_element()
-                })
-                .collect();
-            sections.push(
+        let boxes: Vec<AnyElement> = self
+            .apps
+            .iter()
+            .filter(|(tab, _)| matches(tab))
+            .map(|(tab, favicon)| {
+                let emit = self.emit.clone();
+                let id = tab.id.clone();
+                let menu_id = tab.id.clone();
+                let menu_ui = ui.clone();
+                let close_ui = ui.clone();
                 div()
+                    .id(SharedString::from(format!(
+                        "ntp-apps-panel:{}",
+                        tab.id.as_str()
+                    )))
                     .flex_none()
+                    .w(px(56.0))
+                    .py(px(6.0))
+                    .rounded(px(10.0))
+                    .bg(p.group_fill)
+                    .border(px(1.0))
+                    .border_color(p.hairline)
                     .flex()
                     .flex_col()
-                    .gap(px(8.0))
+                    .items_center()
+                    .gap(px(3.0))
+                    .cursor_pointer()
+                    .hover(|style| style.bg(p.row_hover))
+                    .on_mouse_down(MouseButton::Right, move |event, _, cx| {
+                        cx.stop_propagation();
+                        let at = (
+                            menu_id.clone(),
+                            crate::scale::points(event.position.x),
+                            crate::scale::points(event.position.y),
+                        );
+                        menu_ui.update(cx, |ui, cx| {
+                            ui.menu = Some(at);
+                            cx.notify();
+                        });
+                    })
+                    .on_click(move |_, window, cx| {
+                        cx.stop_propagation();
+                        close_ui.update(cx, |ui, cx| {
+                            ui.open = false;
+                            ui.menu = None;
+                            cx.notify();
+                        });
+                        emit.send(
+                            Msg::PickTab {
+                                tab: id.clone(),
+                                toggle: false,
+                                range: false,
+                            },
+                            window,
+                            cx,
+                        );
+                    })
+                    .child(render_favicon(favicon, 24.0, &p))
                     .child(
                         div()
-                            .flex()
-                            .items_center()
-                            .justify_between()
-                            .child(
-                                div()
-                                    .text_size(px(13.0))
-                                    .line_height(px(16.0))
-                                    .text_color(p.text)
-                                    .child(SharedString::from(category)),
-                            )
-                            .child(
-                                div()
-                                    .id(SharedString::from(format!("ntp-apps-add:{category}")))
-                                    .size(px(22.0))
-                                    .rounded(px(6.0))
-                                    .flex()
-                                    .items_center()
-                                    .justify_center()
-                                    .cursor_pointer()
-                                    .hover(|style| style.bg(p.row_hover))
-                                    .tooltip(tooltip(
-                                        format!("Add app to {category}").into(),
-                                        &p,
-                                    ))
-                                    .on_click(move |_, window, cx| {
-                                        cx.stop_propagation();
-                                        add_ui.update(cx, |ui, cx| {
-                                            ui.open = false;
-                                            cx.notify();
-                                        });
-                                        emit.send(
-                                            Msg::AddPinnedAppCategory {
-                                                profile: profile.clone(),
-                                                category: category.to_owned(),
-                                            },
-                                            window,
-                                            cx,
-                                        );
-                                    })
-                                    .child(icon(Icon::Plus, 13.0, p.text_secondary)),
-                            ),
+                            .max_w(px(52.0))
+                            .overflow_hidden()
+                            .text_size(px(10.0))
+                            .line_height(px(12.0))
+                            .text_color(p.text)
+                            .child(SharedString::from(app_name(tab))),
                     )
-                    .child(
-                        div()
-                            .flex()
-                            .flex_wrap()
-                            .gap(px(16.0))
-                            .children(boxes),
-                    )
-                    .into_any_element(),
-            );
-        }
+                    .into_any_element()
+            })
+            .collect();
+        let add_emit = self.emit.clone();
+        let add_profile = self.profile.clone();
+        let add_ui = ui.clone();
         let sheet = div()
             .id("ntp-apps-panel")
             .debug_selector(|| "ntp-apps-panel".into())
@@ -354,7 +316,10 @@ impl AppsLayer {
                 let key = event.keystroke.key.as_str();
                 key_ui.update(cx, |ui, cx| {
                     match key {
-                        "escape" => ui.open = false,
+                        "escape" => {
+                            ui.open = false;
+                            ui.menu = None;
+                        }
                         "backspace" => {
                             ui.query.pop();
                         }
@@ -388,32 +353,67 @@ impl AppsLayer {
                     )
                     .child(
                         div()
-                            .id("ntp-apps-search")
-                            .w(px(220.0))
-                            .h(px(30.0))
-                            .px(px(10.0))
-                            .rounded(px(8.0))
-                            .bg(p.group_fill)
-                            .border(px(1.0))
-                            .border_color(p.hairline)
                             .flex()
                             .items_center()
-                            .gap(px(6.0))
-                            .cursor_text()
-                            .on_click(move |_, window, cx| {
-                                cx.stop_propagation();
-                                window.focus(&search_focus, cx);
-                            })
-                            .child(icon(Icon::Search, 13.0, p.text_tertiary))
+                            .gap(px(8.0))
                             .child(
                                 div()
-                                    .text_size(px(12.0))
-                                    .text_color(if query.is_empty() {
-                                        p.placeholder
-                                    } else {
-                                        p.text
+                                    .id("ntp-apps-search")
+                                    .w(px(220.0))
+                                    .h(px(30.0))
+                                    .px(px(10.0))
+                                    .rounded(px(8.0))
+                                    .bg(p.group_fill)
+                                    .border(px(1.0))
+                                    .border_color(p.hairline)
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(6.0))
+                                    .cursor_text()
+                                    .on_click(move |_, window, cx| {
+                                        cx.stop_propagation();
+                                        window.focus(&search_focus, cx);
                                     })
-                                    .child(shown_query),
+                                    .child(icon(Icon::Search, 13.0, p.text_tertiary))
+                                    .child(
+                                        div()
+                                            .text_size(px(12.0))
+                                            .text_color(if query.is_empty() {
+                                                p.placeholder
+                                            } else {
+                                                p.text
+                                            })
+                                            .child(shown_query),
+                                    ),
+                            )
+                            .child(
+                                div()
+                                    .id("ntp-apps-add")
+                                    .size(px(30.0))
+                                    .rounded(px(8.0))
+                                    .bg(p.group_fill)
+                                    .border(px(1.0))
+                                    .border_color(p.hairline)
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .cursor_pointer()
+                                    .hover(|style| style.bg(p.row_hover))
+                                    .tooltip(tooltip("Add app".into(), &p))
+                                    .on_click(move |_, window, cx| {
+                                        cx.stop_propagation();
+                                        add_ui.update(cx, |ui, cx| {
+                                            ui.open = false;
+                                            ui.menu = None;
+                                            cx.notify();
+                                        });
+                                        add_emit.send(
+                                            Msg::AddPinnedApp(add_profile.clone()),
+                                            window,
+                                            cx,
+                                        );
+                                    })
+                                    .child(icon(Icon::Plus, 14.0, p.text)),
                             ),
                     ),
             )
@@ -426,9 +426,96 @@ impl AppsLayer {
                     .px(px(16.0))
                     .pb(px(16.0))
                     .flex()
-                    .flex_col()
-                    .gap(px(20.0))
-                    .children(sections),
+                    .flex_wrap()
+                    .gap(px(12.0))
+                    .children(boxes),
+            );
+        div()
+            .absolute()
+            .inset_0()
+            .child(catcher)
+            .child(sheet)
+            .into_any_element()
+    }
+
+    fn menu(&self, ui: &gpui::Entity<AppsUi>, tab: TabId, x: f32, y: f32) -> AnyElement {
+        let p = self.p;
+        let close_ui = ui.clone();
+        let catcher = div()
+            .id("ntp-apps-menu-catcher")
+            .absolute()
+            .inset_0()
+            .occlude()
+            .on_mouse_down(MouseButton::Left, move |_, _, cx| {
+                close_ui.update(cx, |ui, cx| {
+                    ui.menu = None;
+                    cx.notify();
+                });
+            })
+            .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation());
+        let edit_emit = self.emit.clone();
+        let edit_tab = tab.clone();
+        let edit_ui = ui.clone();
+        let remove_emit = self.emit.clone();
+        let remove_ui = ui.clone();
+        let item = |id: &'static str, label: &'static str, glyph: Icon| {
+            div()
+                .id(id)
+                .h(px(36.0))
+                .px(px(12.0))
+                .rounded(px(8.0))
+                .flex()
+                .items_center()
+                .gap(px(10.0))
+                .cursor_pointer()
+                .hover(|style| style.bg(p.row_hover))
+                .child(icon(glyph, 15.0, p.text))
+                .child(
+                    div()
+                        .text_size(px(13.0))
+                        .text_color(p.text)
+                        .child(label),
+                )
+        };
+        let sheet = div()
+            .id("ntp-apps-menu")
+            .absolute()
+            .left(px(x))
+            .top(px(y))
+            .w(px(200.0))
+            .p(px(6.0))
+            .rounded(px(12.0))
+            .bg(p.popover_fill)
+            .border(px(1.0))
+            .border_color(p.popover_border)
+            .occlude()
+            .flex()
+            .flex_col()
+            .gap(px(2.0))
+            .child(
+                item("ntp-apps-menu-edit", "Edit site", Icon::Pencil).on_click(
+                    move |_, window, cx| {
+                        cx.stop_propagation();
+                        edit_ui.update(cx, |ui, cx| {
+                            ui.menu = None;
+                            ui.open = false;
+                            cx.notify();
+                        });
+                        edit_emit.send(Msg::EditPinnedApp(edit_tab.clone()), window, cx);
+                    },
+                ),
+            )
+            .child(
+                item("ntp-apps-menu-remove", "Remove", Icon::Trash).on_click(
+                    move |_, window, cx| {
+                        cx.stop_propagation();
+                        remove_ui.update(cx, |ui, cx| {
+                            ui.menu = None;
+                            cx.notify();
+                        });
+                        remove_emit.send(Msg::CloseTab(tab.clone()), window, cx);
+                    },
+                ),
             );
         div()
             .absolute()
@@ -438,7 +525,6 @@ impl AppsLayer {
             .into_any_element()
     }
 }
-
 impl RenderOnce for AppsLayer {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let ui = window.use_keyed_state(
@@ -451,11 +537,13 @@ impl RenderOnce for AppsLayer {
                 open: false,
                 query: String::new(),
                 focus: cx.focus_handle(),
+                menu: None,
             },
         );
         let open = ui.read(cx).open;
         let query = ui.read(cx).query.clone();
         let focus = ui.read(cx).focus.clone();
+        let menu = ui.read(cx).menu.clone();
         let more_ui = ui.clone();
         let more_focus = focus.clone();
         let row = div()
@@ -473,7 +561,7 @@ impl RenderOnce for AppsLayer {
                 self.apps
                     .iter()
                     .take(8)
-                    .map(|(tab, favicon)| self.tile(tab, favicon)),
+                    .map(|(tab, favicon)| self.tile(&ui, tab, favicon)),
             )
             .child(
                 div()
@@ -523,7 +611,12 @@ impl RenderOnce for AppsLayer {
             .inset_0()
             .when(!open, |this| this.child(row))
             .when(open, |this| {
-                this.child(gpui::deferred(self.panel(ui, &query, focus)).with_priority(3))
+                this.child(
+                    gpui::deferred(self.panel(ui.clone(), &query, focus)).with_priority(3),
+                )
+            })
+            .when_some(menu, |this, (tab, x, y)| {
+                this.child(gpui::deferred(self.menu(&ui, tab, x, y)).with_priority(4))
             })
     }
 }

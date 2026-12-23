@@ -346,6 +346,79 @@ pub fn add_pinned_app_link(
     );
 }
 
+pub fn edit_pinned_app(
+    host: &Arc<dyn UiHost>,
+    emit: &Emit,
+    window_id: &WindowId,
+    state: &BrowserState,
+    tab: &TabId,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let Some(t) = state.tab(tab.as_str()) else {
+        return;
+    };
+    let name = t
+        .custom_title
+        .clone()
+        .filter(|name| !name.trim().is_empty())
+        .unwrap_or_else(|| t.title.clone());
+    let tab = tab.clone();
+    ask(
+        host,
+        emit,
+        window_id,
+        TextPrompt {
+            title: "Edit site".into(),
+            message: "App name".into(),
+            value: name,
+            placeholder: "Behance".into(),
+            confirm: "Next".into(),
+        },
+        move |name| {
+            Some(Msg::EditPinnedAppLink {
+                tab,
+                name: name.trim().to_owned(),
+            })
+        },
+        window,
+        cx,
+    );
+}
+
+pub fn edit_pinned_app_link(
+    host: &Arc<dyn UiHost>,
+    emit: &Emit,
+    window_id: &WindowId,
+    state: &BrowserState,
+    tab: TabId,
+    name: String,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let Some(t) = state.tab(tab.as_str()) else {
+        return;
+    };
+    let link = t.pinned_url.clone().unwrap_or_else(|| t.url.clone());
+    ask(
+        host,
+        emit,
+        window_id,
+        TextPrompt {
+            title: "Edit site".into(),
+            message: "App link".into(),
+            value: link,
+            placeholder: "behance.net".into(),
+            confirm: "Save".into(),
+        },
+        move |typed| {
+            pinned_url_from(&typed).map(|url| Msg::EditPinnedAppSave { tab, name, url })
+        },
+        window,
+        cx,
+    );
+}
+
 fn host_label(url: &str) -> String {
     let host = url
         .split("://")

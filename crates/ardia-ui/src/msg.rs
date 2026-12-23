@@ -102,6 +102,16 @@ pub enum Msg {
         profile: ProfileId,
         category: String,
     },
+    EditPinnedApp(TabId),
+    EditPinnedAppLink {
+        tab: TabId,
+        name: String,
+    },
+    EditPinnedAppSave {
+        tab: TabId,
+        name: String,
+        url: String,
+    },
     LensSearch,
     NewTileFolder(TabId),
     RenameTileFolder(String),
