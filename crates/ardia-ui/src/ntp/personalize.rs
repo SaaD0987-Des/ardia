@@ -525,7 +525,13 @@ fn panel(
                         .text_color(p.text_secondary)
                         .child("Logo color"),
                 )
-                .child(div().flex().flex_wrap().gap(px(SWATCH_GAP)).children(
+                .child(div().flex().flex_wrap().gap(px(SWATCH_GAP)).child(logo_swatch(
+                    crate::ntp::apps::REAL_TINT,
+                    0xFFFFFF,
+                    corner.logo_tint == crate::ntp::apps::REAL_TINT,
+                    &corner.emit,
+                    p,
+                )).children(
                     crate::ntp::apps::TINTS.into_iter().map(|(name, hex)| {
                         logo_swatch(
                             name,

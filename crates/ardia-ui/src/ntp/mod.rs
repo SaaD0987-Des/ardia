@@ -598,6 +598,7 @@ fn stock_new_tab_page(
                 tint: crate::primitives::theme_bridge::hsla(RgbaColor::hex(apps::tint_hex(
                     &c.state.settings.pinned_app_tint,
                 ))),
+                real: c.state.settings.pinned_app_tint == apps::REAL_TINT,
                 p: *c.p,
                 emit: c.emit.clone(),
                 bar: local,

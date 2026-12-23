@@ -39,6 +39,8 @@ pub const TINTS: [(&str, u32); 15] = [
     ("Mint", 0xA5D6A7),
 ];
 
+pub const REAL_TINT: &str = "Real";
+
 pub fn tint_hex(name: &str) -> u32 {
     TINTS
         .iter()
@@ -129,6 +131,7 @@ pub struct AppsLayer {
     pub apps: Vec<(Arc<Tab>, Favicon)>,
     pub profile: ProfileId,
     pub tint: Hsla,
+    pub real: bool,
     pub p: Palette,
     pub emit: Emit,
     pub bar: Rect,
@@ -170,7 +173,11 @@ impl AppsLayer {
                     cx,
                 );
             })
-            .child(render_tinted_favicon(favicon, 22.0, &self.p, self.tint))
+            .child(if self.real {
+                render_favicon(favicon, 22.0, &self.p)
+            } else {
+                render_tinted_favicon(favicon, 22.0, &self.p, self.tint)
+            })
             .into_any_element()
     }
 
@@ -230,6 +237,9 @@ impl AppsLayer {
                         .w(px(64.0))
                         .py(px(8.0))
                         .rounded(px(10.0))
+                        .bg(p.group_fill)
+                        .border(px(1.0))
+                        .border_color(p.hairline)
                         .flex()
                         .flex_col()
                         .items_center()
@@ -252,14 +262,14 @@ impl AppsLayer {
                                 cx,
                             );
                         })
-                        .child(render_favicon(favicon, 24.0, &p))
+                        .child(render_favicon(favicon, 28.0, &p))
                         .child(
                             div()
                                 .max_w(px(60.0))
                                 .overflow_hidden()
-                                .text_size(px(10.0))
-                                .line_height(px(12.0))
-                                .text_color(p.text_secondary)
+                                .text_size(px(11.0))
+                                .line_height(px(13.0))
+                                .text_color(p.text)
                                 .child(SharedString::from(app_name(tab))),
                         )
                         .into_any_element()
@@ -462,7 +472,7 @@ impl RenderOnce for AppsLayer {
             .children(
                 self.apps
                     .iter()
-                    .take(5)
+                    .take(8)
                     .map(|(tab, favicon)| self.tile(tab, favicon)),
             )
             .child(
@@ -495,12 +505,16 @@ impl RenderOnce for AppsLayer {
                             window.focus(&more_focus, cx);
                         }
                     })
-                    .child(icon(Icon::Grid, 16.0, self.tint))
+                    .child(icon(
+                        Icon::Grid,
+                        16.0,
+                        if self.real { self.p.text } else { self.tint },
+                    ))
                     .child(
                         div()
                             .text_size(px(9.0))
                             .line_height(px(10.0))
-                            .text_color(self.tint)
+                            .text_color(if self.real { self.p.text } else { self.tint })
                             .child("More"),
                     ),
             );
