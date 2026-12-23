@@ -521,7 +521,7 @@ impl RenderOnce for AppsLayer {
         div()
             .absolute()
             .inset_0()
-            .child(row)
+            .when(!open, |this| this.child(row))
             .when(open, |this| {
                 this.child(gpui::deferred(self.panel(ui, &query, focus)).with_priority(3))
             })

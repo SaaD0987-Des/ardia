@@ -591,6 +591,7 @@ fn bottom_row(c: &Footer, [left, right]: [f32; 2], add: AnyElement, go: AnyEleme
         .flex_none()
         .flex()
         .items_end()
+        .gap(px(8.0))
         .pl(px(left))
         .pr(px(right))
         .pb(px(footer_edge(hero)))

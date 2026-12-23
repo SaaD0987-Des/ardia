@@ -92,11 +92,29 @@ fn resolve_icon_url(page: &str, href: &str) -> Option<String> {
 }
 
 
-fn lens_upload(path: &str, bytes: Vec<u8>) -> Option<String> {
-    use crate::net::Transport as _;
+/// Fast Lens upload: large photos are downscaled to 1600px max side and
+/// re-encoded JPEG q85 before upload, so results load directly and quickly.
+/// Small images upload as-is. Returns (filename, mime, bytes).
+fn lens_prepare(path: &str, bytes: Vec<u8>) -> (String, &'static str, Vec<u8>) {
+    let stem = std::path::Path::new(path)
+        .file_stem()
+        .map(|stem| stem.to_string_lossy().replace(['"', '\\'], "_"))
+        .filter(|stem| !stem.is_empty())
+        .unwrap_or_else(|| "image".to_owned());
+    if bytes.len() > 600 * 1024 {
+        if let Ok(decoded) = image::load_from_memory(&bytes) {
+            let shrunk = decoded.thumbnail(1600, 1600).to_rgb8();
+            let mut out = Vec::new();
+            let encoder =
+                image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 85);
+            if shrunk.write_with_encoder(encoder).is_ok() && out.len() < bytes.len() {
+                return (format!("{stem}.jpg"), "image/jpeg", out);
+            }
+        }
+    }
     let name = std::path::Path::new(path)
         .file_name()
-        .map(|name| name.to_string_lossy().into_owned())
+        .map(|name| name.to_string_lossy().replace(['"', '\\'], "_"))
         .unwrap_or_else(|| "image.jpg".to_owned());
     let mime = match name.rsplit('.').next().unwrap_or_default().to_ascii_lowercase().as_str() {
         "png" => "image/png",
@@ -105,6 +123,12 @@ fn lens_upload(path: &str, bytes: Vec<u8>) -> Option<String> {
         "bmp" => "image/bmp",
         _ => "image/jpeg",
     };
+    (name, mime, bytes)
+}
+
+fn lens_upload(path: &str, bytes: Vec<u8>) -> Option<String> {
+    use crate::net::Transport as _;
+    let (name, mime, bytes) = lens_prepare(path, bytes);
     let boundary = "ardia-lens-boundary-7f3a9c";
     let mut body = Vec::new();
     body.extend_from_slice(
@@ -118,7 +142,13 @@ fn lens_upload(path: &str, bytes: Vec<u8>) -> Option<String> {
     let reply = crate::net::SharedTransport
         .send(
             "POST",
-            "https://lens.google.com/upload?ep=ccm&s=&stcs=1700000000000",
+            &format!(
+                "https://lens.google.com/upload?ep=ccm&s=&stcs={}",
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_millis())
+                    .unwrap_or_default()
+            ),
             &[
                 (
                     "user-agent",
