@@ -808,6 +808,35 @@ fn tinted_image(source: &RenderImage, tint: [u8; 4]) -> Option<Arc<RenderImage>>
     Some(tinted)
 }
 
+thread_local! {
+    static TINTED_SITE_GLYPHS: RefCell<BoundedLru<(SiteIcon, bool, [u8; 4]), Arc<RenderImage>>> =
+        RefCell::new(BoundedLru::with_max_bytes(WHITE_GLYPHS_KEPT, MAX_WHITE_GLYPHS_BYTES));
+}
+
+fn tinted_site_image(site: SiteIcon, dark: bool, tint: [u8; 4]) -> Option<Arc<RenderImage>> {
+    let key = (site, dark, tint);
+    if let Some(found) = TINTED_SITE_GLYPHS.with_borrow_mut(|cache| cache.get(&key).cloned()) {
+        return Some(found);
+    }
+    let mut raster = image::load_from_memory_with_format(site.bytes(dark), image::ImageFormat::Png)
+        .ok()?
+        .to_rgba8();
+    for pixel in raster.pixels_mut() {
+        let luminance =
+            (u32::from(pixel[0]) * 299 + u32::from(pixel[1]) * 587 + u32::from(pixel[2]) * 114)
+                / 1000;
+        let scale = 0.45 + 0.55 * (luminance as f32 / 255.0);
+        pixel[0] = (f32::from(tint[0]) * scale) as u8;
+        pixel[1] = (f32::from(tint[1]) * scale) as u8;
+        pixel[2] = (f32::from(tint[2]) * scale) as u8;
+    }
+    let bytes = raster.as_raw().len();
+    let tinted = render_image_from_rgba(raster);
+    TINTED_SITE_GLYPHS
+        .with_borrow_mut(|cache| cache.insert_sized(key, Arc::clone(&tinted), bytes));
+    Some(tinted)
+}
+
 pub fn render_tinted_favicon(
     favicon: &Favicon,
     side: f32,
@@ -822,7 +851,7 @@ pub fn render_tinted_favicon(
                 None => render_favicon(favicon, side, p),
             }
         }
-        Favicon::Site(site) => match tinted_image(&site.image(p.dark), rgba) {
+        Favicon::Site(site) => match tinted_site_image(*site, p.dark, rgba) {
             Some(tinted) => rounded_image(tinted, side),
             None => render_favicon(favicon, side, p),
         },
