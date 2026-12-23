@@ -1,10 +1,11 @@
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use ardia_state::tabs::Tab;
 use ardia_state::{ProfileId, TabId};
 use gpui::{
     AnyElement, App, ElementId, Hsla, IntoElement, MouseButton, ParentElement, RenderOnce,
-    SharedString, Styled, Window, div, prelude::*,
+    SharedString, Styled, Window, canvas, div, prelude::*,
 };
 
 use crate::look::Palette;
@@ -125,6 +126,54 @@ struct AppsUi {
     query: String,
     focus: gpui::FocusHandle,
     menu: Option<(TabId, f32, f32)>,
+    bounds: HashMap<String, (f32, f32, f32, f32)>,
+}
+
+fn measure(ui: &gpui::Entity<AppsUi>, key: String) -> impl IntoElement {
+    let ui = ui.clone();
+    canvas(
+        move |bounds, _, cx| {
+            let rect = (
+                crate::scale::points(bounds.origin.x),
+                crate::scale::points(bounds.origin.y),
+                crate::scale::points(bounds.size.width),
+                crate::scale::points(bounds.size.height),
+            );
+            ui.update(cx, |ui, _| {
+                ui.bounds.insert(key.clone(), rect);
+            });
+        },
+        |_, _, _, _| {},
+    )
+    .absolute()
+    .inset_0()
+}
+
+fn menu_below(
+    ui: &AppsUi,
+    key: &str,
+    bar: Rect,
+    panel: bool,
+    fallback: (f32, f32),
+) -> (f32, f32) {
+    let Some(&(x, y, _, h)) = ui.bounds.get(key) else {
+        return fallback;
+    };
+    let menu_w = 200.0;
+    let menu_h = 86.0;
+    let left = x.clamp(bar.x, (bar.x + bar.w - menu_w).max(bar.x));
+    let below = y + h + 6.0;
+    let limit = if panel {
+        bar.y + bar.h + GAP + PANEL_HEIGHT
+    } else {
+        f32::MAX
+    };
+    let top = if below + menu_h > limit {
+        (y - menu_h - 6.0).max(bar.y + bar.h + GAP)
+    } else {
+        below
+    };
+    (left, top)
 }
 
 #[derive(IntoElement)]
@@ -145,6 +194,9 @@ impl AppsLayer {
         let id = tab.id.clone();
         let menu_id = tab.id.clone();
         let menu_ui = ui.clone();
+        let bar = self.bar;
+        let key = format!("row:{}", tab.id.as_str());
+        let menu_key = key.clone();
         let name = app_name(tab);
         div()
             .id(SharedString::from(format!("ntp-app:{}", tab.id.as_str())))
@@ -152,6 +204,7 @@ impl AppsLayer {
                 let id = tab.id.clone();
                 move || format!("ntp-app:{}", id.as_str())
             })
+            .relative()
             .flex_none()
             .size(px(TILE))
             .rounded(px(10.0))
@@ -166,13 +219,13 @@ impl AppsLayer {
             .tooltip(tooltip(name.into(), &self.p))
             .on_mouse_down(MouseButton::Right, move |event, _, cx| {
                 cx.stop_propagation();
-                let at = (
-                    menu_id.clone(),
+                let fallback = (
                     crate::scale::points(event.position.x),
                     crate::scale::points(event.position.y),
                 );
                 menu_ui.update(cx, |ui, cx| {
-                    ui.menu = Some(at);
+                    let (x, y) = menu_below(ui, &menu_key, bar, false, fallback);
+                    ui.menu = Some((menu_id.clone(), x, y));
                     cx.notify();
                 });
             })
@@ -188,6 +241,7 @@ impl AppsLayer {
                     cx,
                 );
             })
+            .child(measure(ui, key))
             .child(if self.real {
                 render_favicon(favicon, 22.0, &self.p)
             } else {
@@ -234,14 +288,17 @@ impl AppsLayer {
                 let menu_id = tab.id.clone();
                 let menu_ui = ui.clone();
                 let close_ui = ui.clone();
+                let bar = self.bar;
+                let key = format!("panel:{}", tab.id.as_str());
+                let menu_key = key.clone();
                 div()
                     .id(SharedString::from(format!(
                         "ntp-apps-panel:{}",
                         tab.id.as_str()
                     )))
+                    .relative()
                     .flex_none()
-                    .w(px(56.0))
-                    .py(px(6.0))
+                    .size(px(64.0))
                     .rounded(px(10.0))
                     .bg(p.group_fill)
                     .border(px(1.0))
@@ -254,16 +311,17 @@ impl AppsLayer {
                     .hover(|style| style.bg(p.row_hover))
                     .on_mouse_down(MouseButton::Right, move |event, _, cx| {
                         cx.stop_propagation();
-                        let at = (
-                            menu_id.clone(),
+                        let fallback = (
                             crate::scale::points(event.position.x),
                             crate::scale::points(event.position.y),
                         );
                         menu_ui.update(cx, |ui, cx| {
-                            ui.menu = Some(at);
+                            let (x, y) = menu_below(ui, &menu_key, bar, true, fallback);
+                            ui.menu = Some((menu_id.clone(), x, y));
                             cx.notify();
                         });
                     })
+                    .child(measure(ui, key))
                     .on_click(move |_, window, cx| {
                         cx.stop_propagation();
                         close_ui.update(cx, |ui, cx| {
@@ -284,7 +342,7 @@ impl AppsLayer {
                     .child(render_favicon(favicon, 24.0, &p))
                     .child(
                         div()
-                            .max_w(px(52.0))
+                            .max_w(px(58.0))
                             .overflow_hidden()
                             .text_size(px(10.0))
                             .line_height(px(12.0))
@@ -538,6 +596,7 @@ impl RenderOnce for AppsLayer {
                 query: String::new(),
                 focus: cx.focus_handle(),
                 menu: None,
+                bounds: HashMap::new(),
             },
         );
         let open = ui.read(cx).open;
