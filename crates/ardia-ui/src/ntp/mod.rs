@@ -1,3 +1,4 @@
+pub mod apps;
 pub mod extras;
 pub mod motion;
 pub mod personalize;
@@ -585,6 +586,24 @@ fn stock_new_tab_page(
         })
         .when(show_greeting, |this| this.child(greeting_block(c, local)))
         .child(crate::omnibox::view::hero_bar(c, local, hero.is_some()))
+        .when(!incognito, |this| {
+            this.child(apps::AppsLayer {
+                apps: c
+                    .sections
+                    .tiles
+                    .iter()
+                    .map(|tab| (Arc::clone(tab), c.tile_favicon(tab)))
+                    .collect(),
+                profile: c.window.profile_id.clone(),
+                tint: crate::primitives::theme_bridge::hsla(RgbaColor::hex(apps::tint_hex(
+                    &c.state.settings.pinned_app_tint,
+                ))),
+                p: *c.p,
+                emit: c.emit.clone(),
+                bar: local,
+                window_key: c.window.id.as_str().to_owned(),
+            })
+        })
         .child(extras::NtpExtrasLayer::new(
             c,
             page,

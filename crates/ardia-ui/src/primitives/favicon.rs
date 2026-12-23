@@ -780,6 +780,79 @@ pub fn render_favicon(favicon: &Favicon, side: f32, p: &Palette) -> AnyElement {
     }
 }
 
+thread_local! {
+    static TINTED_GLYPHS: RefCell<BoundedLru<(gpui::ImageId, [u8; 4]), Arc<RenderImage>>> =
+        RefCell::new(BoundedLru::with_max_bytes(WHITE_GLYPHS_KEPT, MAX_WHITE_GLYPHS_BYTES));
+}
+
+fn tinted_image(source: &RenderImage, tint: [u8; 4]) -> Option<Arc<RenderImage>> {
+    let key = (source.id, tint);
+    if let Some(found) = TINTED_GLYPHS.with_borrow_mut(|cache| cache.get(&key).cloned()) {
+        return Some(found);
+    }
+    let size = source.size(0);
+    let mut pixels = source.as_bytes(0)?.to_vec();
+    for pixel in pixels.as_chunks_mut::<4>().0 {
+        let luminance =
+            (u32::from(pixel[2]) * 299 + u32::from(pixel[1]) * 587 + u32::from(pixel[0]) * 114)
+                / 1000;
+        let scale = 0.45 + 0.55 * (luminance as f32 / 255.0);
+        pixel[0] = (f32::from(tint[2]) * scale) as u8;
+        pixel[1] = (f32::from(tint[1]) * scale) as u8;
+        pixel[2] = (f32::from(tint[0]) * scale) as u8;
+    }
+    let bytes = pixels.len();
+    let raster = image::RgbaImage::from_raw(size.width.0 as u32, size.height.0 as u32, pixels)?;
+    let tinted = Arc::new(RenderImage::new([image::Frame::new(raster)]));
+    TINTED_GLYPHS.with_borrow_mut(|cache| cache.insert_sized(key, Arc::clone(&tinted), bytes));
+    Some(tinted)
+}
+
+pub fn render_tinted_favicon(
+    favicon: &Favicon,
+    side: f32,
+    p: &Palette,
+    tint: gpui::Hsla,
+) -> AnyElement {
+    let rgba = ink_rgba(tint);
+    match favicon {
+        Favicon::Image(image) | Favicon::Template { image, .. } => {
+            match tinted_image(image, rgba) {
+                Some(tinted) => rounded_image(tinted, side),
+                None => render_favicon(favicon, side, p),
+            }
+        }
+        Favicon::Site(site) => match tinted_image(&site.image(p.dark), rgba) {
+            Some(tinted) => rounded_image(tinted, side),
+            None => render_favicon(favicon, side, p),
+        },
+        Favicon::Remote { letter, site, .. } => {
+            render_tinted_favicon(&fallback_favicon(*site, *letter), side, p, tint)
+        }
+        Favicon::Letter(letter) => div()
+            .flex_none()
+            .size(px(side))
+            .flex()
+            .items_center()
+            .justify_center()
+            .text_size(px(side * 0.72))
+            .line_height(px(side))
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(tint)
+            .child(SharedString::from(letter.to_string()))
+            .into_any_element(),
+        Favicon::Glyph(glyph) => div()
+            .flex_none()
+            .size(px(side))
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(icon(*glyph, (side - 2.0).max(1.0), tint).fit_within(side, side))
+            .into_any_element(),
+        _ => render_favicon(favicon, side, p),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::data_uri::DECODED;

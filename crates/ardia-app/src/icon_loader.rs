@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use ardia_state::tabs::Tab;
-use ardia_state::{ProfileId, TabId};
+use ardia_state::{ProfileId, TabId, WindowId};
 use ardia_theme::IconTheme;
 use ardia_ui::primitives::favicon::{Favicon, PinnedFace, tab_favicon_of};
 use gpui::RenderImage;
@@ -89,6 +89,59 @@ fn resolve_icon_url(page: &str, href: &str) -> Option<String> {
     let base = page.split(['?', '#']).next().unwrap_or(page);
     let dir = base.rsplit_once('/').map(|(dir, _)| dir)?;
     Some(format!("{dir}/{href}"))
+}
+
+
+fn lens_upload(path: &str, bytes: Vec<u8>) -> Option<String> {
+    use crate::net::Transport as _;
+    let name = std::path::Path::new(path)
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "image.jpg".to_owned());
+    let mime = match name.rsplit('.').next().unwrap_or_default().to_ascii_lowercase().as_str() {
+        "png" => "image/png",
+        "webp" => "image/webp",
+        "gif" => "image/gif",
+        "bmp" => "image/bmp",
+        _ => "image/jpeg",
+    };
+    let boundary = "ardia-lens-boundary-7f3a9c";
+    let mut body = Vec::new();
+    body.extend_from_slice(
+        format!(
+            "--{boundary}\r\nContent-Disposition: form-data; name=\"encoded_image\"; filename=\"{name}\"\r\nContent-Type: {mime}\r\n\r\n"
+        )
+        .as_bytes(),
+    );
+    body.extend_from_slice(&bytes);
+    body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
+    let reply = crate::net::SharedTransport
+        .send(
+            "POST",
+            "https://lens.google.com/upload?ep=ccm&s=&stcs=1700000000000",
+            &[
+                (
+                    "user-agent",
+                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36".to_owned(),
+                ),
+                (
+                    "content-type",
+                    format!("multipart/form-data; boundary={boundary}"),
+                ),
+            ],
+            Some(body),
+        )
+        .ok()?;
+    reply
+        .header("location")
+        .map(|location| {
+            if location.starts_with("http") {
+                location.to_owned()
+            } else {
+                format!("https://lens.google.com{location}")
+            }
+        })
+        .filter(|location| location.contains("lens.google.com"))
 }
 
 impl AppCoordinator {
@@ -259,6 +312,30 @@ impl AppCoordinator {
             };
             if let Some(me) = me.upgrade() {
                 me.post(move |app| app.apply_pinned_logo(&profile, &url, &icon));
+            }
+        });
+    }
+
+    pub fn lens_search(&self, window: &WindowId, path: &str) {
+        let me = self.weak();
+        let window = window.clone();
+        let path = path.to_owned();
+        std::thread::spawn(move || {
+            let fallback = "https://lens.google.com/upload".to_owned();
+            let target = std::fs::read(&path)
+                .ok()
+                .and_then(|bytes| lens_upload(&path, bytes))
+                .unwrap_or(fallback);
+            if let Some(me) = me.upgrade() {
+                me.post(move |app| {
+                    app.dispatch_quietly(ardia_state::Action::NewTab {
+                        window,
+                        tab: ardia_state::NewTab {
+                            url: Some(target),
+                            ..ardia_state::NewTab::default()
+                        },
+                    });
+                });
             }
         });
     }

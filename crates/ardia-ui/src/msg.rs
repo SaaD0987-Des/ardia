@@ -90,12 +90,19 @@ pub enum Msg {
     AddPinnedAppLink {
         profile: ProfileId,
         name: String,
+        category: Option<String>,
     },
     AddPinnedAppCreate {
         profile: ProfileId,
         name: String,
         url: String,
+        category: Option<String>,
     },
+    AddPinnedAppCategory {
+        profile: ProfileId,
+        category: String,
+    },
+    LensSearch,
     NewTileFolder(TabId),
     RenameTileFolder(String),
     Cast(CastCommand),

@@ -574,6 +574,16 @@ fn go_button(c: &Footer, compact: bool, icon_only: bool) -> AnyElement {
         .into_any_element()
 }
 
+fn lens_button(c: &Footer) -> AnyElement {
+    let emit = c.emit.clone();
+    IconButton::new("ntp-lens", Icon::PhotoCamera, &c.look.p)
+        .bar(&c.look)
+        .selector("ntp-lens")
+        .tooltip("Search with Google Lens", &c.look.p)
+        .on_click(move |_, window, cx| emit.send(Msg::LensSearch, window, cx))
+        .into_any_element()
+}
+
 fn bottom_row(c: &Footer, [left, right]: [f32; 2], add: AnyElement, go: AnyElement) -> AnyElement {
     let hero = c.hero;
     let live = c.live;
@@ -587,6 +597,7 @@ fn bottom_row(c: &Footer, [left, right]: [f32; 2], add: AnyElement, go: AnyEleme
         .h(px(footer_height(hero)))
         .child(add)
         .child(div().flex_1().min_w(px(COMPACT_PAD)))
+        .when(hero, |this| this.child(lens_button(c)))
         .child(dictate_button(
             c,
             if live { "command-mic" } else { "ntp-mic" },

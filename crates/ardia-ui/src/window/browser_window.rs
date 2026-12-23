@@ -1707,24 +1707,67 @@ impl BrowserWindowView {
                     cx,
                 );
             }
-            Msg::AddPinnedAppLink { profile, name } => {
+            Msg::AddPinnedAppLink {
+                profile,
+                name,
+                category,
+            } => {
                 crate::popovers::pin_prompts::add_pinned_app_link(
                     &self.host,
                     &self.emit,
                     &self.window_id,
                     profile,
                     name,
+                    category,
                     window,
                     cx,
                 );
             }
-            Msg::AddPinnedAppCreate { profile, name, url } => {
-                crate::sidebar::show_tiles(self.window_id.as_str(), &profile);
+            Msg::AddPinnedAppCategory { profile, category } => {
+                crate::popovers::pin_prompts::add_pinned_app_category(
+                    &self.host,
+                    &self.emit,
+                    &self.window_id,
+                    profile,
+                    category,
+                    window,
+                    cx,
+                );
+            }
+            Msg::LensSearch => {
+                let paths = cx.prompt_for_paths(gpui::PathPromptOptions {
+                    files: true,
+                    directories: false,
+                    multiple: false,
+                    prompt: Some("Search with Google Lens".into()),
+                });
+                let host = std::sync::Arc::clone(&self.host);
+                let window_id = self.window_id.clone();
+                window
+                    .spawn(cx, async move |cx| {
+                        let Some(path) =
+                            crate::file_prompt::chosen_path(paths, "lens image").await
+                        else {
+                            return;
+                        };
+                        let _ = cx.update(|_, _| {
+                            host.lens_search(&window_id, &path.to_string_lossy());
+                        });
+                    })
+                    .detach();
+            }
+            Msg::AddPinnedAppCreate {
+                profile,
+                name,
+                url,
+                category,
+            } => {
                 let action = crate::popovers::pin_prompts::pinned_app_action(
                     self.window_id.clone(),
                     profile.clone(),
                     name,
                     url.clone(),
+                    category,
                 );
                 self.dispatch(action, window, cx);
                 self.host.fetch_pinned_logo(&profile, &url);

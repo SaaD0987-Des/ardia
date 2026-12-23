@@ -238,7 +238,6 @@ struct PageSnapKey {
 
 crate::window::forget::window_state! {
     static DOCKED: HashMap<String, bool>;
-    static TILES_SHOWN: HashMap<String, bool>;
     static LIST_OFFSETS: HashMap<String, (f32, Instant)>;
 }
 
@@ -922,6 +921,9 @@ fn native_rows(
             profile.as_str(),
         ))
         .children(active_glide)
+        .when(inline_new_tab && new_tab_shown && new_tab_at_top, |this| {
+            this.child(tab_row::new_tab_row(c, false))
+        })
         .when(pinned_rows, |this| {
             this.child(
                 div()
@@ -959,9 +961,6 @@ fn native_rows(
                     c.window.profile_id.as_str(),
                     list_motion::SectionEdge::ListTop,
                 ))
-                .when(inline_new_tab && new_tab_shown && new_tab_at_top, |this| {
-                    this.child(tab_row::new_tab_row(c, false))
-                })
                 .when(!sections.unpinned.is_empty(), |this| {
                     this.child(unpinned_rows(c, &sections.unpinned, list, viewport_hint))
                 })
@@ -1124,10 +1123,8 @@ pub fn new_tab_shown() -> bool {
     !ardia_theme::theme_look::hides("newTab")
 }
 
-pub fn new_tab_at_top(c: &Chrome) -> bool {
-    ardia_theme::theme_look::new_tab_at_top().unwrap_or(
-        c.state.settings.new_tab_button_position == ardia_state::settings::Placement::Top,
-    )
+pub fn new_tab_at_top(_c: &Chrome) -> bool {
+    true
 }
 
 pub const GLOW_ROOM: f32 = 24.0;
@@ -1173,72 +1170,6 @@ fn docked_for(key: &str) -> bool {
     DOCKED.with(|d| d.borrow().get(key).copied().unwrap_or(false))
 }
 
-fn tiles_shown_session(key: &str) -> bool {
-    TILES_SHOWN.with(|t| t.borrow().get(key).copied().unwrap_or(false))
-}
-
-fn tiles_arrow(c: &Chrome, key: &str, shown: bool) -> AnyElement {
-    let label = if shown { "Hide Top Apps" } else { "Show Top Apps" };
-    let size = QuietLinkSize::scaled(c.look.text_size.clear_divider_height(), |points| {
-        c.points(points)
-    });
-    let key = key.to_owned();
-    PushButton::quiet_link("top-apps-arrow", label, size, c.p, move |_, window, _| {
-        TILES_SHOWN.with(|t| {
-            let mut t = t.borrow_mut();
-            let shown = t.get(&key).copied().unwrap_or(false);
-            t.insert(key.clone(), !shown);
-        });
-        window.refresh();
-    })
-    .debug_selector(|| "top-apps-arrow".into())
-    .aria_expanded(shown)
-    .tooltip(tooltip(label.into(), c.p))
-    .flex_none()
-    .child(clear_divider::hover_glyph(
-        c,
-        if shown {
-            Icon::ChevronDown
-        } else {
-            Icon::ChevronUp
-        },
-        icon_size::XXS,
-        (clear_divider::FOLD_GLYPH_FRAME, clear_divider::FOLD_GLYPH_FRAME),
-        "top-apps-arrow",
-    ))
-    .into_any_element()
-}
-
-pub fn show_tiles(window_id: &str, profile: &ProfileId) {
-    let key = format!("{window_id}:{profile}");
-    TILES_SHOWN.with(|t| {
-        t.borrow_mut().insert(key, true);
-    });
-}
-
-fn tiles_add(c: &Chrome, profile: &ProfileId) -> AnyElement {
-    let label = "Add pinned app";
-    let size = QuietLinkSize::scaled(c.look.text_size.clear_divider_height(), |points| {
-        c.points(points)
-    });
-    let emit = c.emit.clone();
-    let profile = profile.clone();
-    PushButton::quiet_link("top-apps-add", label, size, c.p, move |_, window, cx| {
-        emit.send(Msg::AddPinnedApp(profile.clone()), window, cx);
-    })
-    .debug_selector(|| "top-apps-add".into())
-    .tooltip(tooltip(label.into(), c.p))
-    .flex_none()
-    .child(clear_divider::hover_glyph(
-        c,
-        Icon::Plus,
-        icon_size::XXS,
-        (clear_divider::FOLD_GLYPH_FRAME, clear_divider::FOLD_GLYPH_FRAME),
-        "top-apps-add",
-    ))
-    .into_any_element()
-}
-
 fn page(
     c: &Chrome,
     profile: &ProfileId,
@@ -1281,10 +1212,7 @@ fn page(
         snapshot.docked = docked;
         snapshot.player_height = player_height.to_bits();
     }
-    let tiles_visible = tiles_shown_session(&key);
-    let has_tiles = tiles_visible
-        && pinned_shown()
-        && slots::tiles_shown(c, profile, sections.tiles.is_empty());
+    let has_tiles = false;
     let cells = folders::cell_count(&sections.tiles);
     let fixed = has_tiles && top_apps_fit(c, cells, page_height - player_height);
     let lift = if has_tiles && fixed {
@@ -1330,15 +1258,6 @@ fn page(
         .flex()
         .flex_col()
         .child(div().flex_none().h(px(top_gap.max(0.0))))
-        .when(pinned_shown(), |this| {
-            this.child(
-                div()
-                    .flex_none()
-                    .flex()
-                    .child(tiles_arrow(c, &key, tiles_visible))
-                    .child(tiles_add(c, profile)),
-            )
-        })
         .when(fixed, |this| {
             let grid = if top_apps_anchored {
                 div()
@@ -1770,6 +1689,10 @@ impl Element for CachedSlidingPage {
 }
 
 fn anchored_top_apps(c: &Chrome, slots: &[Option<usize>], page_height: f32) -> Option<ProfileId> {
+    let _ = (c, slots, page_height);
+    if true {
+        return None;
+    }
     let [Some(first), Some(second)] = slots else {
         return None;
     };
@@ -1900,7 +1823,7 @@ fn pages(
                 balanced_top_apps: c.state.settings.balanced_top_apps,
                 new_tab_at_top: new_tab_at_top(c),
                 pinned_shown: pinned_shown(),
-                tiles_shown: tiles_shown_session(&slot_key),
+                tiles_shown: false,
                 new_tab_shown: new_tab_shown(),
                 first_row_top: c.layout.first_row_top.to_bits(),
                 header: c.layout.header.to_bits(),

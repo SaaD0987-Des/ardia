@@ -965,6 +965,10 @@ impl UiHost for AppCoordinator {
         AppCoordinator::fetch_pinned_logo(self, profile, url);
     }
 
+    fn lens_search(&self, window: &WindowId, path: &str) {
+        AppCoordinator::lens_search(self, window, path);
+    }
+
     fn page_favicon_inker(
         &self,
         profile: &ProfileId,

@@ -272,6 +272,39 @@ pub fn add_pinned_app(
             Some(Msg::AddPinnedAppLink {
                 profile,
                 name: name.trim().to_owned(),
+                category: None,
+            })
+        },
+        window,
+        cx,
+    );
+}
+
+pub fn add_pinned_app_category(
+    host: &Arc<dyn UiHost>,
+    emit: &Emit,
+    window_id: &WindowId,
+    profile: ardia_state::ProfileId,
+    category: String,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    ask(
+        host,
+        emit,
+        window_id,
+        TextPrompt {
+            title: format!("Add App to {category}"),
+            message: "App name".into(),
+            value: String::new(),
+            placeholder: "Behance".into(),
+            confirm: "Next".into(),
+        },
+        move |name| {
+            Some(Msg::AddPinnedAppLink {
+                profile,
+                name: name.trim().to_owned(),
+                category: Some(category),
             })
         },
         window,
@@ -285,6 +318,7 @@ pub fn add_pinned_app_link(
     window_id: &WindowId,
     profile: ardia_state::ProfileId,
     name: String,
+    category: Option<String>,
     window: &mut Window,
     cx: &mut App,
 ) {
@@ -300,7 +334,12 @@ pub fn add_pinned_app_link(
             confirm: "Add".into(),
         },
         move |typed| {
-            pinned_url_from(&typed).map(|url| Msg::AddPinnedAppCreate { profile, name, url })
+            pinned_url_from(&typed).map(|url| Msg::AddPinnedAppCreate {
+                profile,
+                name,
+                url,
+                category,
+            })
         },
         window,
         cx,
@@ -345,6 +384,7 @@ pub fn pinned_app_action(
     profile: ardia_state::ProfileId,
     name: String,
     url: String,
+    category: Option<String>,
 ) -> Action {
     let name = if name.trim().is_empty() {
         host_label(&url)
@@ -375,7 +415,16 @@ pub fn pinned_app_action(
         profile_id: profile.clone(),
         container_id: None,
         last_active_at: None,
-        extra: Default::default(),
+        extra: category
+            .map(|category| {
+                let mut extra = ardia_state::json::Fields::new();
+                extra.insert(
+                    "appCategory".to_owned(),
+                    serde_json::Value::String(category),
+                );
+                extra
+            })
+            .unwrap_or_default(),
     };
     Action::NewTab {
         window,

@@ -819,6 +819,10 @@ pub trait UiHost: Send + Sync + 'static {
         let _ = (profile, url);
     }
 
+    fn lens_search(&self, window: &WindowId, path: &str) {
+        let _ = (window, path);
+    }
+
     fn page_favicon_inker(
         &self,
         profile: &ProfileId,

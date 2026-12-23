@@ -451,6 +451,7 @@ settings! {
     show_clear_button: "showClearButton" => bool = true, any, true;
     tidy_tabs: "tidyTabs" => bool = false, any, true;
     balanced_top_apps: "balancedTopApps" => bool = false, any, true;
+    pinned_app_tint: "pinnedAppTint" => String = "Ice Cyan".to_owned(), any, true;
     selected_tab_glow: "selectedTabGlow" => SelectedTabGlowSetting = SelectedTabGlowSetting::Full, any, true;
     interface_scale: "interfaceScale" => f64 = 1.0, valid_interface_scale, false;
     language: "language" => Language = Language::System, any, false;

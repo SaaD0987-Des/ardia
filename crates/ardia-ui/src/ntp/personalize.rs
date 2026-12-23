@@ -59,6 +59,7 @@ pub struct PersonalizeCorner {
     host: std::sync::Arc<dyn crate::host::UiHost>,
     layout: TabLayout,
     side: SidebarSide,
+    logo_tint: String,
     app_dark: bool,
     follows_app: bool,
     p: Palette,
@@ -84,6 +85,7 @@ impl PersonalizeCorner {
             host: std::sync::Arc::clone(c.host),
             layout: c.state.tab_layout(c.window.id.as_str()),
             side: c.state.settings.sidebar_side,
+            logo_tint: c.state.settings.pinned_app_tint.clone(),
             app_dark: c.look.app_dark(c.state),
             follows_app: c.state.settings.spaces_follow_appearance,
             p: *c.p,
@@ -414,6 +416,37 @@ fn theme_editor(
     .render()
 }
 
+fn logo_swatch(
+    name: &'static str,
+    hex: u32,
+    selected: bool,
+    emit: &Emit,
+    p: &Palette,
+) -> AnyElement {
+    let fill = hsla(ardia_theme::RgbaColor::hex(hex));
+    let emit = emit.clone();
+    crate::primitives::controls::PushButton::solid_swatch(
+        SharedString::from(format!("personalize-logo-color:{name}")),
+        name,
+        fill,
+        selected,
+        SWATCH,
+    )
+    .debug_selector(move || format!("personalize-logo-color:{name}"))
+    .tooltip(tooltip(name.into(), p))
+    .on_click(move |_, window, cx| {
+        emit.send(
+            Msg::Store(Action::UpdateSettings {
+                patch: SettingsPatch::new().set("pinnedAppTint", name),
+                from_sync: false,
+            }),
+            window,
+            cx,
+        );
+    })
+    .into_any_element()
+}
+
 fn panel(
     corner: &PersonalizeCorner,
     selected: usize,
@@ -442,6 +475,8 @@ fn panel(
         .right(px(INSET))
         .bottom(px(INSET + BUTTON + PANEL_GAP_ABOVE_BUTTON))
         .w(px(PANEL_WIDTH))
+        .max_h(px(820.))
+        .overflow_y_scroll()
         .occlude()
         .track_focus(&focus)
         .on_mouse_down(MouseButton::Left, move |_, window, cx| {
@@ -479,6 +514,29 @@ fn panel(
             }),
         ))
         .child(theme_editor(corner, selected, ui))
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(space::M))
+                .child(
+                    div()
+                        .text_size(px(crate::primitives::tokens::type_size::small()))
+                        .text_color(p.text_secondary)
+                        .child("Logo color"),
+                )
+                .child(div().flex().flex_wrap().gap(px(SWATCH_GAP)).children(
+                    crate::ntp::apps::TINTS.into_iter().map(|(name, hex)| {
+                        logo_swatch(
+                            name,
+                            hex,
+                            corner.logo_tint == name,
+                            &corner.emit,
+                            p,
+                        )
+                    }),
+                )),
+        )
         .child(
             div()
                 .flex()
