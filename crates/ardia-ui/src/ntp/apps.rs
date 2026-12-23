@@ -321,7 +321,7 @@ impl AppsLayer {
                             cx.notify();
                         });
                     })
-                    .child(measure(ui, key))
+                    .child(measure(&ui, key))
                     .on_click(move |_, window, cx| {
                         cx.stop_propagation();
                         close_ui.update(cx, |ui, cx| {
