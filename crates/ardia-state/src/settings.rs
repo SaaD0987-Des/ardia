@@ -40,7 +40,7 @@ string_enum!(WindowButtons { Native = "native", TrafficLights = "trafficLights",
 string_enum!(BatterySaverWhen { LowBattery = "lowBattery", Unplugged = "unplugged", Never = "never" } default LowBattery);
 string_enum!(UnloadProfilesAfter { Never = "never", FiveMinutes = "5m", FifteenMinutes = "15m", OneHour = "1h", TwoHours = "2h" } default FifteenMinutes);
 string_enum!(MemorySaverMode { Moderate = "moderate", Balanced = "balanced", Maximum = "maximum" } default Balanced);
-string_enum!(SleepUnusedTabsAfter { Never = "never", OneHour = "1h", FourHours = "4h", TwelveHours = "12h", OneDay = "24h" } default FourHours);
+string_enum!(SleepUnusedTabsAfter { Never = "never", ThirtyMinutes = "30m", OneHour = "1h", FourHours = "4h", TwelveHours = "12h", OneDay = "24h" } default ThirtyMinutes);
 string_enum!(BookmarksBar { Always = "always", NewTab = "newTab", Never = "never" } default Never);
 string_enum!(Appearance { Auto = "auto", Light = "light", Dark = "dark" } default Auto);
 string_enum!(PageScrollBars { System = "system", Thin = "thin" } default System);
@@ -85,9 +85,19 @@ impl Settings {
 }
 
 impl SleepUnusedTabsAfter {
-    pub const fn hours(self) -> Option<u64> {
+    pub const fn minutes(self) -> Option<u64> {
         match self {
             SleepUnusedTabsAfter::Never => None,
+            SleepUnusedTabsAfter::ThirtyMinutes => Some(30),
+            SleepUnusedTabsAfter::OneHour => Some(60),
+            SleepUnusedTabsAfter::FourHours => Some(240),
+            SleepUnusedTabsAfter::TwelveHours => Some(720),
+            SleepUnusedTabsAfter::OneDay => Some(1440),
+        }
+    }
+    pub const fn hours(self) -> Option<u64> {
+        match self {
+            SleepUnusedTabsAfter::Never | SleepUnusedTabsAfter::ThirtyMinutes => None,
             SleepUnusedTabsAfter::OneHour => Some(1),
             SleepUnusedTabsAfter::FourHours => Some(4),
             SleepUnusedTabsAfter::TwelveHours => Some(12),
@@ -376,7 +386,7 @@ settings! {
     warn_before_quitting: "warnBeforeQuitting" => bool = false, any, true;
     warn_before_closing_window: "warnBeforeClosingWindow" => bool = true, any, true;
     restore_session: "restoreSession" => bool = true, any, false;
-    restore_tabs_unloaded: "restoreTabsUnloaded" => bool = false, any, false;
+    restore_tabs_unloaded: "restoreTabsUnloaded" => bool = true, any, false;
     separate_download_folders: "separateDownloadFolders" => bool = false, any, false;
     search_engine: "searchEngine" => String = "google".to_owned(), any, true;
     custom_search_url: "customSearchUrl" => String = String::new(), any, true;
@@ -472,13 +482,13 @@ settings! {
     memory_saver: "memorySaver" => bool = true, any, false;
     busy_tab_warnings: "busyTabWarnings" => bool = true, any, false;
     memory_saver_mode: "memorySaverMode" => MemorySaverMode = MemorySaverMode::Maximum, any, false;
-    sleep_unused_tabs_after: "sleepUnusedTabsAfter" => SleepUnusedTabsAfter = SleepUnusedTabsAfter::FourHours, any, false;
+    sleep_unused_tabs_after: "sleepUnusedTabsAfter" => SleepUnusedTabsAfter = SleepUnusedTabsAfter::ThirtyMinutes, any, false;
     load_profiles_when_opened: "loadProfilesWhenOpened" => bool = true, any, false;
     keep_active_sites: "keepActiveSites" => Vec<String> = Vec::new(), any, true;
     extension_side_panel_width: "extensionSidePanelWidth" => f64 = 360.0, positive, false;
     show_full_url: "showFullUrl" => bool = false, any, true;
     allow_javascript_from_apple_events: "allowJavaScriptFromAppleEvents" => bool = false, any, false;
-    cli_control: "cliControl" => bool = true, any, false;
+    cli_control: "cliControl" => bool = false, any, false;
     cli_private_windows: "cliPrivateWindows" => bool = false, any, false;
     cli_remote_control: "cliRemoteControl" => bool = false, any, false;
     show_cli_pill: "showCliPill" => bool = true, any, true;

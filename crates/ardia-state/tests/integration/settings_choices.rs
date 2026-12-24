@@ -20,7 +20,7 @@ fn the_three_new_settings_take_mains_defaults_values_and_sync_rules() {
     assert!(defaults.pinned_tabs_reopen_at_pinned_url);
     assert_eq!(
         defaults.sleep_unused_tabs_after,
-        SleepUnusedTabsAfter::FourHours
+        SleepUnusedTabsAfter::ThirtyMinutes
     );
     assert_eq!(defaults.page_scroll_bars, PageScrollBars::System);
     let info = |key: &str| Settings::info(key).unwrap_or_else(|| panic!("{key}"));
@@ -67,10 +67,10 @@ fn a_thin_scroll_bar_choice_from_0246_loads_and_stays_chosen() {
 }
 
 #[test]
-fn cli_control_defaults_on_and_an_explicit_off_survives_reload() {
+fn cli_control_defaults_off_and_an_explicit_off_survives_reload() {
     let mut w = World::new();
     w.open();
-    assert!(w.state.settings.cli_control);
+    assert!(!w.state.settings.cli_control);
     w.set_setting("cliControl", false);
     let back = reloaded(&w.state, w.now);
     assert!(!back.settings.cli_control);

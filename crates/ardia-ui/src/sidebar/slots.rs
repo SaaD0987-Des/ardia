@@ -27,13 +27,6 @@ pub(super) fn page_requires_live_render(window: &str) -> bool {
         .any(|slot| crate::chrome_slots::inspection::inspecting(slot) || shown_in(slot, window))
 }
 
-pub(super) fn tiles_shown(c: &Chrome, profile: &ProfileId, empty: bool) -> bool {
-    if empty {
-        tile_transition::grid_emptied(c, profile.as_str());
-    }
-    !empty || has_pinned(c, profile)
-}
-
 pub(super) fn has_pinned(c: &Chrome, profile: &ProfileId) -> bool {
     shown_for(
         SlotId::SidebarPinned,

@@ -18,6 +18,8 @@ pub const MAX_CACHED: usize = 1024;
 pub const MAX_DECODED_BYTES: usize = 16 * 1024 * 1024;
 pub const MAX_TAB_FAVICONS_BYTES: usize = 16 * 1024 * 1024;
 pub const MAX_WHITE_GLYPHS_BYTES: usize = 16 * 1024 * 1024;
+pub const TINTED_GLYPHS_KEPT: usize = 64;
+pub const MAX_TINTED_GLYPHS_BYTES: usize = 2 * 1024 * 1024;
 pub const MAX_DATA_URI: usize = 256 * 1024;
 pub const DATA_URI_SIDE: u32 = 256;
 
@@ -496,6 +498,20 @@ pub fn trim_caches(
     evicted += favicon_tones()
         .lock()
         .trim_to_budget(tone_cap, usize::MAX, |_| false, |_| {});
+    let tinted_cap = if aggressive {
+        TINTED_GLYPHS_KEPT / 4
+    } else {
+        TINTED_GLYPHS_KEPT / 2
+    };
+    let tinted_bytes = if aggressive {
+        MAX_TINTED_GLYPHS_BYTES / 4
+    } else {
+        MAX_TINTED_GLYPHS_BYTES / 2
+    };
+    evicted += TINTED_GLYPHS
+        .with_borrow_mut(|cache| cache.trim_to_budget(tinted_cap, tinted_bytes, |_| false, |_| {}));
+    evicted += TINTED_SITE_GLYPHS
+        .with_borrow_mut(|cache| cache.trim_to_budget(tinted_cap, tinted_bytes, |_| false, |_| {}));
     evicted
 }
 
@@ -782,7 +798,7 @@ pub fn render_favicon(favicon: &Favicon, side: f32, p: &Palette) -> AnyElement {
 
 thread_local! {
     static TINTED_GLYPHS: RefCell<BoundedLru<(gpui::ImageId, [u8; 4]), Arc<RenderImage>>> =
-        RefCell::new(BoundedLru::with_max_bytes(WHITE_GLYPHS_KEPT, MAX_WHITE_GLYPHS_BYTES));
+        RefCell::new(BoundedLru::with_max_bytes(TINTED_GLYPHS_KEPT, MAX_TINTED_GLYPHS_BYTES));
 }
 
 fn tinted_image(source: &RenderImage, tint: [u8; 4]) -> Option<Arc<RenderImage>> {
@@ -810,7 +826,7 @@ fn tinted_image(source: &RenderImage, tint: [u8; 4]) -> Option<Arc<RenderImage>>
 
 thread_local! {
     static TINTED_SITE_GLYPHS: RefCell<BoundedLru<(SiteIcon, bool, [u8; 4]), Arc<RenderImage>>> =
-        RefCell::new(BoundedLru::with_max_bytes(WHITE_GLYPHS_KEPT, MAX_WHITE_GLYPHS_BYTES));
+        RefCell::new(BoundedLru::with_max_bytes(TINTED_GLYPHS_KEPT, MAX_TINTED_GLYPHS_BYTES));
 }
 
 fn tinted_site_image(site: SiteIcon, dark: bool, tint: [u8; 4]) -> Option<Arc<RenderImage>> {

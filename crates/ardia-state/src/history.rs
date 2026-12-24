@@ -10,7 +10,7 @@ mod rows;
 
 pub use ardia_browsing_core::history::MAX_VISIT_TIMES;
 
-pub const MAX_ENTRIES: usize = 100_000;
+pub const MAX_ENTRIES: usize = 20_000;
 const TOP_K_HEAP_MAX: usize = 256;
 
 struct TopVisit<'a> {

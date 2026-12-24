@@ -25,7 +25,7 @@ pub struct RetiredDefault {
     pub waits_for_sync: bool,
 }
 
-pub const RETIRED_DEFAULTS: [RetiredDefault; 4] = [
+pub const RETIRED_DEFAULTS: [RetiredDefault; 9] = [
     RetiredDefault {
         key: "hideToolbarWhileScrolling",
         old: RetiredValue::Bool(true),
@@ -48,6 +48,36 @@ pub const RETIRED_DEFAULTS: [RetiredDefault; 4] = [
         key: "sleepUnusedTabsAfter",
         old: RetiredValue::Str("never"),
         applied: "sleepUnusedTabsAfter:4hByDefault",
+        waits_for_sync: false,
+    },
+    RetiredDefault {
+        key: "restoreTabsUnloaded",
+        old: RetiredValue::Bool(false),
+        applied: "restoreTabsUnloaded:trueByDefault",
+        waits_for_sync: false,
+    },
+    RetiredDefault {
+        key: "sleepUnusedTabsAfter",
+        old: RetiredValue::Str("4h"),
+        applied: "sleepUnusedTabsAfter:30mByDefault",
+        waits_for_sync: false,
+    },
+    RetiredDefault {
+        key: "cliControl",
+        old: RetiredValue::Bool(true),
+        applied: "cliControl:offByDefault",
+        waits_for_sync: false,
+    },
+    RetiredDefault {
+        key: "memorySaverMode",
+        old: RetiredValue::Str("balanced"),
+        applied: "memorySaverMode:maximumByDefault",
+        waits_for_sync: false,
+    },
+    RetiredDefault {
+        key: "memorySaver",
+        old: RetiredValue::Bool(false),
+        applied: "memorySaver:onByDefault",
         waits_for_sync: false,
     },
 ];

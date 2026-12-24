@@ -102,7 +102,18 @@ fn lens_prepare(path: &str, bytes: Vec<u8>) -> (String, &'static str, Vec<u8>) {
         .filter(|stem| !stem.is_empty())
         .unwrap_or_else(|| "image".to_owned());
     if bytes.len() > 600 * 1024 {
-        if let Ok(decoded) = image::load_from_memory(&bytes) {
+        let decoded = image::ImageReader::new(std::io::Cursor::new(&bytes))
+            .with_guessed_format()
+            .ok()
+            .and_then(|mut reader| {
+                let mut limits = image::Limits::default();
+                limits.max_image_width = Some(8000);
+                limits.max_image_height = Some(8000);
+                limits.max_alloc = Some(128 * 1024 * 1024);
+                reader.limits(limits);
+                reader.decode().ok()
+            });
+        if let Some(decoded) = decoded {
             let shrunk = decoded.thumbnail(1600, 1600).to_rgb8();
             let mut out = Vec::new();
             let encoder =
@@ -352,8 +363,10 @@ impl AppCoordinator {
         let path = path.to_owned();
         std::thread::spawn(move || {
             let fallback = "https://lens.google.com/upload".to_owned();
-            let target = std::fs::read(&path)
+            let target = std::fs::metadata(&path)
                 .ok()
+                .filter(|meta| meta.len() <= 64 * 1024 * 1024)
+                .and_then(|_| std::fs::read(&path).ok())
                 .and_then(|bytes| lens_upload(&path, bytes))
                 .unwrap_or(fallback);
             if let Some(me) = me.upgrade() {

@@ -584,7 +584,7 @@ pub fn description(view: &SettingsWindowView, row: &Row) -> Option<SharedString>
             ))
         }
         "shortcuts.mouseGestures" if !settings.mouse_gestures => Some("Hold the right mouse button and draw on a page.".to_owned()),
-        "advanced.sleepUnusedTabsAfter" if settings.sleep_unused_tabs_after.hours().is_none() => return None,
+        "advanced.sleepUnusedTabsAfter" if settings.sleep_unused_tabs_after.minutes().is_none() => return None,
         "advanced.programControl" => view.host.program_control_note().map(|status| format!("{} {}", crate::i18n::t(row.description), crate::i18n::tr(&status))),
         "general.separateDownloadFolders" if settings.separate_download_folders => Some("Turning this off uses the default profile’s folder for all profiles.".to_owned()),
         "tabs.newTabUrl" if invalid_tab_address(&view.new_tab_typed) => Some("Enter a valid address, such as example.com. Your previous address is still in use.".to_owned()),

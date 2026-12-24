@@ -34,7 +34,7 @@ pub fn memory_budget(settings: &Settings, system: &SystemState) -> Option<u64> {
     let (divisor, least, most) = match settings.memory_saver_mode {
         MemorySaverMode::Moderate => (4, 2 * GIB, 24 * GIB),
         MemorySaverMode::Balanced => (6, 3 * GIB / 2, 16 * GIB),
-        MemorySaverMode::Maximum => (10, GIB, 8 * GIB),
+        MemorySaverMode::Maximum => (16, GIB / 2, 4 * GIB),
     };
     let budget = (system.physical_memory / divisor).clamp(least, most);
     Some(match system.memory_pressure {

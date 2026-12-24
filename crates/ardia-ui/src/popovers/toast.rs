@@ -1048,7 +1048,11 @@ fn measure(id: u64) -> impl IntoElement {
         move |bounds, _, _| {
             let height = crate::scale::points(bounds.size.height);
             HEIGHTS.with(|heights| {
-                heights.borrow_mut().insert(id, height);
+                let mut heights = heights.borrow_mut();
+                if heights.len() >= 64 && !heights.contains_key(&id) {
+                    heights.clear();
+                }
+                heights.insert(id, height);
             });
         },
         |_, _, _, _| {},

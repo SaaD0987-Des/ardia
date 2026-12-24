@@ -3,6 +3,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use ardia_engine::{BrowserEngine, EngineProfileId, ProfileCommand};
+use ardia_state::settings::MemorySaverMode;
 use ardia_state::{BrowserState, TabId, WindowId};
 
 use super::AppCoordinator;
@@ -87,6 +88,12 @@ impl AppCoordinator {
     }
 
     fn warm_spare_renderer(&self, profile: EngineProfileId) {
+        if self.store.read(|state| {
+            state.settings.memory_saver
+                && state.settings.memory_saver_mode == MemorySaverMode::Maximum
+        }) {
+            return;
+        }
         if self.is_shutting_down() {
             return;
         }
@@ -146,6 +153,13 @@ mod tests {
         let reading = Arc::new(Mutex::new(Instant::now()));
         let clock = Arc::clone(&reading);
         world.app.set_clock(move || *clock.lock());
+        world
+            .app
+            .dispatch_quietly(ardia_state::actions::Action::UpdateSettings {
+                patch: ardia_state::settings::SettingsPatch::new()
+                    .set("memorySaverMode", "balanced"),
+                from_sync: false,
+            });
         world.engine.take_calls();
         (world, reading)
     }

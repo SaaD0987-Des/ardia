@@ -1723,17 +1723,6 @@ impl BrowserWindowView {
                     cx,
                 );
             }
-            Msg::AddPinnedAppCategory { profile, category } => {
-                crate::popovers::pin_prompts::add_pinned_app_category(
-                    &self.host,
-                    &self.emit,
-                    &self.window_id,
-                    profile,
-                    category,
-                    window,
-                    cx,
-                );
-            }
             Msg::EditPinnedApp(tab) => {
                 let state = Arc::clone(&self.state);
                 crate::popovers::pin_prompts::edit_pinned_app(

@@ -137,9 +137,9 @@ pub fn sleep_rules(settings: &Settings, system: Option<&SystemState>) -> Option<
         ),
         MemorySaverMode::Maximum => (
             sleep_floor(MemorySaverMode::Maximum),
-            8,
-            0.25,
-            10 * MINUTE_MS,
+            4,
+            0.125,
+            5 * MINUTE_MS,
         ),
     };
     let pressured = |pressure_hidden_ms: Millis, every_ms: Millis| SleepRules {
@@ -234,11 +234,11 @@ pub fn tabs_to_sleep(awake: &[TabSleepFacts], now: Millis, rules: &SleepRules) -
 }
 
 pub fn unused_after_ms(settings: &Settings) -> Option<Millis> {
-    let hours = settings
+    let minutes = settings
         .sleep_unused_tabs_after
-        .hours()
+        .minutes()
         .filter(|_| settings.memory_saver)?;
-    Some(hours as Millis * 60 * MINUTE_MS)
+    Some(minutes as Millis * MINUTE_MS)
 }
 
 pub fn unused_tabs_to_sleep(awake: &[TabSleepFacts], now: Millis, after_ms: Millis) -> SleepPlan {
@@ -323,7 +323,10 @@ fn battery_saver_reply_counter<E>(on: bool, reply: &Result<Value, E>) -> Option<
     }
 }
 
-pub fn recent_reload_count(system: &SystemState) -> usize {
+pub fn recent_reload_count(system: &SystemState, settings: &Settings) -> usize {
+    if settings.memory_saver && settings.memory_saver_mode == MemorySaverMode::Maximum {
+        return 0;
+    }
     let busy = system.on_battery
         || system.low_power_mode
         || system.memory_pressure != MemoryPressure::Normal;
@@ -1194,8 +1197,8 @@ impl AppCoordinator {
         let Some(system) = self.bridge.lock().lifecycle.system else {
             return;
         };
-        let count = recent_reload_count(&system);
         let state = self.store().snapshot();
+        let count = recent_reload_count(&system, &state.settings);
         if count == 0 || state.settings.on_launch() == OnLaunch::KeepTabsUnloaded {
             return;
         }
@@ -1213,10 +1216,10 @@ impl AppCoordinator {
         let Some(system) = self.bridge.lock().lifecycle.system else {
             return;
         };
-        if index >= recent_reload_count(&system) {
+        let state = self.store().snapshot();
+        if index >= recent_reload_count(&system, &state.settings) {
             return;
         }
-        let state = self.store().snapshot();
         let Some(listed) = state.tab(tab.as_str()) else {
             return;
         };
@@ -2202,15 +2205,20 @@ pub(crate) mod tests {
 
     #[test]
     fn recent_tabs_reload_by_memory_like_the_old_app() {
-        assert_eq!(recent_reload_count(&system(48)), 4);
-        assert_eq!(recent_reload_count(&system(24)), 3);
-        assert_eq!(recent_reload_count(&system(8)), 1);
-        assert_eq!(recent_reload_count(&system(4)), 0);
+        let balanced = Settings {
+            memory_saver_mode: MemorySaverMode::Balanced,
+            ..Settings::default()
+        };
+        assert_eq!(recent_reload_count(&system(48), &balanced), 4);
+        assert_eq!(recent_reload_count(&system(24), &balanced), 3);
+        assert_eq!(recent_reload_count(&system(8), &balanced), 1);
+        assert_eq!(recent_reload_count(&system(4), &balanced), 0);
+        assert_eq!(recent_reload_count(&system(48), &Settings::default()), 0);
         let unplugged = SystemState {
             on_battery: true,
             ..system(48)
         };
-        assert_eq!(recent_reload_count(&unplugged), 0);
+        assert_eq!(recent_reload_count(&unplugged, &balanced), 0);
     }
 
     #[test]

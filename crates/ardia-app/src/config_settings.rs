@@ -127,7 +127,7 @@ pub const DESCRIBED: &[(&str, &str)] = &[
     ("batterySaverWhen", "must be lowBattery, unplugged or never"),
     ("memorySaver", "must be true or false"),
     ("memorySaverMode", "must be moderate, balanced or maximum"),
-    ("sleepUnusedTabsAfter", "must be never, 1h, 4h, 12h or 24h"),
+    ("sleepUnusedTabsAfter", "must be never, 30m, 1h, 4h, 12h or 24h"),
     ("busyTabWarnings", "must be true or false"),
     ("loadProfilesWhenOpened", "must be true or false"),
     ("unloadProfilesAfter", "must be never, 5m, 15m, 1h or 2h"),

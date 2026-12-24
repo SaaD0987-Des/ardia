@@ -164,7 +164,6 @@ patch("js/static-net-filtering.js",
 patch("js/about.js",
       "    dom.text('#aboutNameVer', `${appData.name} ${appData.version} (Helium)`);\n",
       "    dom.text('#aboutNameVer', appData.name + ' ' + appData.version);\n")
-patch("js/background.js", "prefetchingDisabled: true,", "prefetchingDisabled: false,")
 patch("js/background.js", "    noDashboard: false,", "    noDashboard: true,")
 patch("js/background.js", "    autoUpdateDelayAfterLaunch: 37,", "    autoUpdateDelayAfterLaunch: 600,")
 patch("js/background.js", "    selfieDelayInSeconds: 53,", "    selfieDelayInSeconds: 3,")

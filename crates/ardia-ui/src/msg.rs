@@ -98,10 +98,6 @@ pub enum Msg {
         url: String,
         category: Option<String>,
     },
-    AddPinnedAppCategory {
-        profile: ProfileId,
-        category: String,
-    },
     EditPinnedApp(TabId),
     EditPinnedAppLink {
         tab: TabId,

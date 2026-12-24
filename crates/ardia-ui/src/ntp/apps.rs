@@ -19,9 +19,6 @@ use crate::window::layout::Rect;
 pub const GAP: f32 = 8.0;
 pub const TILE: f32 = 44.0;
 pub const PANEL_HEIGHT: f32 = 448.0;
-pub const CATEGORIES: [&str; 8] = [
-    "Design", "Video", "Social", "Work", "Gaming", "Study", "Music", "Tools",
-];
 pub const TINTS: [(&str, u32); 15] = [
     ("Ice Cyan", 0xA8D8EA),
     ("Gold", 0xD9B380),
@@ -47,71 +44,6 @@ pub fn tint_hex(name: &str) -> u32 {
         .iter()
         .find(|(label, _)| *label == name)
         .map_or(TINTS[0].1, |(_, hex)| *hex)
-}
-
-pub fn category_of(tab: &Tab) -> &'static str {
-    if let Some(saved) = tab
-        .extra
-        .get("appCategory")
-        .and_then(|value| value.as_str())
-        .and_then(|name| CATEGORIES.iter().find(|known| **known == name))
-    {
-        return saved;
-    }
-    let url = tab
-        .pinned_url
-        .as_deref()
-        .unwrap_or(tab.url.as_str())
-        .to_ascii_lowercase();
-    let host = ardia_state::omnibox::url::host_of(&url);
-    let has = |needles: &[&str]| needles.iter().any(|needle| host.contains(needle));
-    if has(&[
-        "behance",
-        "figma",
-        "pinterest",
-        "dribbble",
-        "canva",
-        "adobe",
-        "framer",
-        "sketch",
-    ]) {
-        "Design"
-    } else if has(&["youtube", "twitch", "vimeo", "netflix", "dailymotion"]) {
-        "Video"
-    } else if has(&[
-        "instagram",
-        "discord",
-        "github",
-        "twitter",
-        "x.com",
-        "facebook",
-        "reddit",
-        "whatsapp",
-        "telegram",
-        "linkedin",
-    ]) {
-        "Social"
-    } else if has(&[
-        "notion",
-        "drive.google",
-        "docs.google",
-        "chatgpt",
-        "openai",
-        "claude",
-        "gmail",
-        "slack",
-        "trello",
-    ]) {
-        "Work"
-    } else if has(&["steam", "epicgames", "roblox", "twitch.tv", "ign", "gamespot"]) {
-        "Gaming"
-    } else if has(&["coursera", "udemy", "khanacademy", "wikipedia", "duolingo"]) {
-        "Study"
-    } else if has(&["spotify", "soundcloud", "music", "deezer"]) {
-        "Music"
-    } else {
-        "Tools"
-    }
 }
 
 fn app_name(tab: &Tab) -> String {
@@ -607,6 +539,20 @@ impl RenderOnce for AppsLayer {
                 bounds: HashMap::new(),
             },
         );
+        {
+            let live: std::collections::HashSet<String> = self
+                .apps
+                .iter()
+                .flat_map(|(tab, _)| {
+                    [
+                        format!("row:{}", tab.id.as_str()),
+                        format!("panel:{}", tab.id.as_str()),
+                    ]
+                })
+                .chain(std::iter::once("root".to_owned()))
+                .collect();
+            ui.update(cx, |ui, _| ui.bounds.retain(|key, _| live.contains(key)));
+        }
         let open = ui.read(cx).open;
         let query = ui.read(cx).query.clone();
         let focus = ui.read(cx).focus.clone();

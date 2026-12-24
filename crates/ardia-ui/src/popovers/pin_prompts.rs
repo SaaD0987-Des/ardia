@@ -280,38 +280,6 @@ pub fn add_pinned_app(
     );
 }
 
-pub fn add_pinned_app_category(
-    host: &Arc<dyn UiHost>,
-    emit: &Emit,
-    window_id: &WindowId,
-    profile: ardia_state::ProfileId,
-    category: String,
-    window: &mut Window,
-    cx: &mut App,
-) {
-    ask(
-        host,
-        emit,
-        window_id,
-        TextPrompt {
-            title: format!("Add App to {category}"),
-            message: "App name".into(),
-            value: String::new(),
-            placeholder: "Behance".into(),
-            confirm: "Next".into(),
-        },
-        move |name| {
-            Some(Msg::AddPinnedAppLink {
-                profile,
-                name: name.trim().to_owned(),
-                category: Some(category),
-            })
-        },
-        window,
-        cx,
-    );
-}
-
 pub fn add_pinned_app_link(
     host: &Arc<dyn UiHost>,
     emit: &Emit,
