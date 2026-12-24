@@ -488,7 +488,7 @@ settings! {
     extension_side_panel_width: "extensionSidePanelWidth" => f64 = 360.0, positive, false;
     show_full_url: "showFullUrl" => bool = false, any, true;
     allow_javascript_from_apple_events: "allowJavaScriptFromAppleEvents" => bool = false, any, false;
-    cli_control: "cliControl" => bool = false, any, false;
+    cli_control: "cliControl" => bool = true, any, false;
     cli_private_windows: "cliPrivateWindows" => bool = false, any, false;
     cli_remote_control: "cliRemoteControl" => bool = false, any, false;
     show_cli_pill: "showCliPill" => bool = true, any, true;

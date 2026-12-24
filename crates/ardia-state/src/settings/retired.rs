@@ -25,7 +25,7 @@ pub struct RetiredDefault {
     pub waits_for_sync: bool,
 }
 
-pub const RETIRED_DEFAULTS: [RetiredDefault; 9] = [
+pub const RETIRED_DEFAULTS: [RetiredDefault; 8] = [
     RetiredDefault {
         key: "hideToolbarWhileScrolling",
         old: RetiredValue::Bool(true),
@@ -60,12 +60,6 @@ pub const RETIRED_DEFAULTS: [RetiredDefault; 9] = [
         key: "sleepUnusedTabsAfter",
         old: RetiredValue::Str("4h"),
         applied: "sleepUnusedTabsAfter:30mByDefault",
-        waits_for_sync: false,
-    },
-    RetiredDefault {
-        key: "cliControl",
-        old: RetiredValue::Bool(true),
-        applied: "cliControl:offByDefault",
         waits_for_sync: false,
     },
     RetiredDefault {
