@@ -156,20 +156,26 @@ fn menu_below(
     panel: bool,
     fallback: (f32, f32),
 ) -> (f32, f32) {
-    let Some(&(x, y, _, h)) = ui.bounds.get(key) else {
-        return fallback;
-    };
     let menu_w = 200.0;
     let menu_h = 86.0;
+    let (origin_x, origin_y) = ui
+        .bounds
+        .get("root")
+        .map_or((0.0, 0.0), |&(x, y, _, _)| (x, y));
+    let Some(&(window_x, window_y, _, h)) = ui.bounds.get(key) else {
+        return (fallback.0 - origin_x, fallback.1 - origin_y);
+    };
+    let x = window_x - origin_x;
+    let y = window_y - origin_y;
     let left = x.clamp(bar.x, (bar.x + bar.w - menu_w).max(bar.x));
     let below = y + h + 6.0;
     let limit = if panel {
         bar.y + bar.h + GAP + PANEL_HEIGHT
     } else {
-        f32::MAX
+        ui.bounds.get("root").map_or(f32::MAX, |&(_, _, _, h)| h)
     };
     let top = if below + menu_h > limit {
-        (y - menu_h - 6.0).max(bar.y + bar.h + GAP)
+        (y - menu_h - 6.0).max(0.0)
     } else {
         below
     };
@@ -306,6 +312,7 @@ impl AppsLayer {
                     .flex()
                     .flex_col()
                     .items_center()
+                    .justify_center()
                     .gap(px(3.0))
                     .cursor_pointer()
                     .hover(|style| style.bg(p.row_hover))
@@ -346,6 +353,7 @@ impl AppsLayer {
                             .overflow_hidden()
                             .text_size(px(10.0))
                             .line_height(px(12.0))
+                            .text_center()
                             .text_color(p.text)
                             .child(SharedString::from(app_name(tab))),
                     )
@@ -668,6 +676,7 @@ impl RenderOnce for AppsLayer {
         div()
             .absolute()
             .inset_0()
+            .child(measure(&ui, "root".to_owned()))
             .when(!open, |this| this.child(row))
             .when(open, |this| {
                 this.child(
